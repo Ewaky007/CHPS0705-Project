@@ -1,1 +1,194 @@
-# CHPS0705-Project
+# Kapture — CHPS0705
+
+Plateforme d'expérimentation : un administrateur active des **bugs contrôlés** dans un jeu
+pendant qu'un bêta-testeur joue, puis observe si le joueur les remarque, les utilise et les signale.
+
+Ce dossier réunit les quatre parties du projet, toutes reliées par l'API REST.
+
+```text
+kapture/
+├── docker-compose.yml   Base MySQL (un seul conteneur)
+├── database/            Schéma SQL (init.sql) et mise à niveau (migration_v2.sql)
+├── kapture-api/         API REST — Spring Boot, Java 21          → http://localhost:8080
+├── sdk/                 SDK Java que le jeu utilise pour parler à l'API
+├── jeu/                 Jeu d'échecs du bêta-testeur — JavaFX
+└── frontend/            Interface d'administration — React + Vite → http://localhost:5173
+```
+
+```text
+ Jeu (JavaFX) ──► SDK ──┐
+                        ├──►  API REST kapture-api  ──►  MySQL
+ Frontend (React) ──────┘        /api/v1/...
+```
+
+Le jeu et le frontend ne se parlent jamais directement et n'accèdent jamais à la base :
+tout passe par l'API.
+
+## Prérequis
+
+| Outil | Version | Pour |
+| --- | --- | --- |
+| JDK | 21 ou plus | API, SDK, jeu |
+| Maven | 3.9 ou plus | API, SDK, jeu |
+| Node.js + npm | LTS | frontend |
+| Docker Desktop | — | base MySQL (facultatif, voir « Sans Docker ») |
+
+## Démarrage
+
+Ouvrir quatre terminaux à la racine du projet, dans cet ordre.
+
+**1. Base de données**
+
+```bash
+docker compose up -d
+```
+
+**2. API** — attendre le message `Started KaptureApplication`
+
+```bash
+cd kapture-api
+mvn spring-boot:run
+```
+
+Au démarrage, l'API ajoute les données de référence si elles manquent : le jeu `ECHECS`,
+trois joueurs de test fictifs (`JOU-001` à `JOU-003`) et trois bugs expérimentaux.
+
+**3. Frontend** — ouvrir ensuite http://localhost:5173
+
+```bash
+cd frontend
+npm install        # la première fois seulement
+npm run dev
+```
+
+**4. Jeu**
+
+```bash
+cd sdk && mvn install      # la première fois, et après chaque modification du SDK
+cd ../jeu && mvn javafx:run
+```
+
+Le jeu se connecte à `http://localhost:8080` en tant que `JOU-001`. Pour changer :
+
+```bash
+KAPTURE_JOUEUR=JOU-002 KAPTURE_API_URL=http://localhost:8080 mvn javafx:run
+```
+
+### Sans Docker
+
+L'API peut tourner sur une base H2 en mémoire (les données sont perdues à l'arrêt de l'API) :
+
+```bash
+cd kapture-api
+mvn spring-boot:run -Dspring-boot.run.profiles=h2
+```
+
+### Base MySQL déjà créée avec le schéma d'origine
+
+Si la base `kapture` existe déjà (créée avec l'`init.sql` de la branche `feature/database-sdk`),
+ne la supprimez pas et ne relancez pas `init.sql` : appliquez une seule fois le script de mise à
+niveau, qui ajoute les colonnes et la table manquantes sans toucher aux données.
+
+```bash
+sudo mysql < database/migration_v2.sql
+```
+
+Au démarrage, l'API ajoute ensuite le jeu `ECHECS`, les joueurs de test et les bugs
+expérimentaux s'ils manquent, sans modifier les lignes existantes.
+
+Pour utiliser un MySQL installé sur la machine plutôt que Docker, lancez l'API avec un
+utilisateur qui a les droits sur la base `kapture` :
+
+```bash
+KAPTURE_DB_USER=kapture KAPTURE_DB_PASSWORD=kapture mvn spring-boot:run
+```
+
+## Scénario de démonstration
+
+1. Lancer le jeu : une session « En cours » apparaît dans **Sessions** (l'interface se met à jour toute seule).
+2. Dans **Pilotage expérimental**, choisir « Reines invisibles » et la session, puis **Activer le scénario**.
+3. Dans le jeu, les reines disparaissent en 2 à 3 secondes.
+4. Dans le jeu, cliquer **Signaler** et décrire le problème.
+5. Le signalement apparaît dans **Signalements** (en 4 secondes au plus), rattaché au scénario.
+   **Voir le contexte** affiche la description complète, l'échiquier au moment du signalement
+   et les derniers coups. **Synthèse** et **Journal** se mettent à jour.
+
+Bugs que le jeu sait appliquer :
+
+| Code | Effet dans le jeu |
+| --- | --- |
+| `CHRONO_FIGE` | L'horloge du joueur au trait ne décompte plus |
+| `COUP_DOUBLE` | Chaque joueur peut jouer deux coups de suite |
+| `REINES_INVISIBLES` | Les reines restent en jeu mais ne sont plus affichées |
+
+Pour en ajouter un : une ligne dans la table `BUG` (ou dans `DonneesInitiales.java`), une constante
+dans `jeu/.../KaptureConfig.java`, et son effet dans `GameController.java`
+avec `kapture.estBugActif("CODE")`.
+
+## API REST
+
+Toutes les routes commencent par `/api/v1`. Les corps de requête et de réponse sont en JSON.
+
+**Utilisées par le jeu (via le SDK)**
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| POST | `/sessions` | Démarre une session : `{joueurId, jeuId}` → `{sessionId, partieId}` |
+| POST | `/sessions/{id}/fin` | Termine la session : `{resultat}` |
+| GET | `/sessions/{id}/bugs-actifs` | Bugs activés sur la session : `[{id, code, nom}]` |
+| POST | `/evenements/lot` | Enregistre des événements : `{sessionId, events: [{type, horodatage, data}]}` |
+| POST | `/signalements` | Signalement du joueur : `{signalement: {...}, evenementsAvant: [...]}` |
+
+**Utilisées par le frontend**
+
+| Méthode | Route | Rôle |
+| --- | --- | --- |
+| GET | `/admin/scenarios` | Bugs expérimentaux et leurs compteurs |
+| GET | `/admin/sessions` | Sessions, du plus récent au plus ancien |
+| GET | `/admin/signalements` | Signalements reçus |
+| GET | `/admin/signalements/{id}` | Un signalement et les événements envoyés avec (coups, échiquier) |
+| GET | `/admin/journal` | Journal horodaté |
+| POST | `/admin/scenarios/{id}/activer` | Active un bug : `{sessionId, admin}` |
+| POST | `/admin/scenarios/{id}/desactiver` | Désactive un bug : `{sessionId, admin}` |
+| GET | `/sante` | Vérifie que l'API répond |
+
+Les erreurs reviennent sous la forme `{"status": 404, "message": "Session inconnue : ..."}`.
+
+Essai rapide sans le jeu :
+
+```bash
+curl -X POST localhost:8080/api/v1/sessions -H "Content-Type: application/json" \
+     -d '{"joueurId":"JOU-001","jeuId":"ECHECS"}'
+curl localhost:8080/api/v1/admin/sessions
+```
+
+## Règles de fonctionnement à connaître
+
+- **Parcours d'un signalement** : bouton « Signaler » du jeu → SDK (`reportBug`) →
+  `POST /api/v1/signalements` → table `signalement` (description, catégorie, et dans
+  `evenements_avant` les 100 derniers événements dont l'état de l'échiquier) →
+  `GET /api/v1/admin/signalements` → page **Signalements** du frontend.
+- **Rattachement d'un signalement** : il est lié au dernier bug activé sur la session avant le
+  signalement, même si ce bug a été désactivé entre-temps. Si aucun bug n'a jamais été activé
+  sur la session, il n'est rattaché à aucun scénario.
+- **Événements liés à un bug** : un événement dont les données contiennent `{"bug": "CODE"}`
+  est rattaché à ce bug (colonne `EVENEMENT.bug_id`). Le jeu envoie `BUG_APPLIQUE` quand un bug
+  prend effet et `BUG_EXPLOITE` quand le joueur profite du coup double.
+- **Fin de session** : la session est close à la fermeture de la fenêtre du jeu (résultat
+  `VICTOIRE`, `DEFAITE` ou `ABANDON`), et les bugs encore actifs dessus sont désactivés.
+  Le bêta-testeur est supposé jouer les Blancs.
+- **API arrêtée** : le jeu reste jouable ; les événements et les signalements sont gardés en
+  mémoire et envoyés dès que l'API répond (le jeu affiche « Signalement gardé »). Ils sont perdus
+  seulement si le jeu est fermé avant que l'API réponde. Le frontend affiche un bandeau et se
+  reconnecte seul.
+
+## Limites actuelles
+
+- **Pas d'authentification** : toutes les routes, y compris `/admin`, sont ouvertes
+  (`SecurityConfig.java`). Acceptable en local pour le POC, à sécuriser avant toute mise en ligne.
+- Le nom de l'administratrice est fixé dans `frontend/src/api.ts` (`ADMIN_NAME`).
+- La page **Analyse comportementale** affiche encore des pourcentages de démonstration.
+- Le statut d'un signalement (« À qualifier », « En analyse », « Qualifié ») ne peut pas encore
+  être modifié depuis l'interface : tous restent « À qualifier ».
+- Les tables `EXPERIENCE`, `RECOMPENSE` et `CLASSEMENT` existent dans le schéma mais ne sont
+  pas encore utilisées par l'API.

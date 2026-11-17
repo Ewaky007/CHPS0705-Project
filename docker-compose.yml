@@ -1,0 +1,23 @@
+# Base de données MySQL de Kapture.
+#   docker compose up -d        -> démarre la base (localhost:3306)
+#   docker compose down -v      -> arrête et SUPPRIME les données (réinitialise le schéma)
+services:
+  db:
+    image: mysql:8.0
+    container_name: kapture_db
+    environment:
+      MYSQL_ROOT_PASSWORD: kapture
+      MYSQL_DATABASE: kapture
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - kapture_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pkapture"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  kapture_data:

@@ -1,0 +1,24 @@
+# --- Java / Maven (kapture-api, sdk, jeu) ---
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+# --- Node / Vite (frontend) ---
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Fichiers d'environnement locaux ---
+.env
+.env.*
+!.env.example
+
+# --- IDE et système ---
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
