@@ -1,0 +1,251 @@
+import type { Activity, BoardPiece, BoardState, Report, ReportDetail, ReportEvent, ReportStatus, Scenario, Session, SessionStatus } from './types'
+
+/**
+ * Client de l'API REST Kapture.
+ * En développement, Vite relaie /api vers http://localhost:8080 (voir vite.config.ts).
+ * Les pages n'appellent jamais fetch directement : tout passe par `adminApi`.
+ */
+const API = '/api/v1'
+
+/** Nom enregistré avec chaque commande de pilotage (pas encore d'authentification dans le POC). */
+export const ADMIN_NAME = 'Jessica Jaunaux'
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+const UNREACHABLE = 'L’API Kapture ne répond pas. Vérifiez qu’elle est démarrée (port 8080).'
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(API + path, { ...init, headers: { 'Content-Type': 'application/json' } })
+  } catch {
+    throw new ApiError(0, UNREACHABLE)
+  }
+  if (!response.ok) {
+    // L'API renvoie ses erreurs métier sous la forme { status, message }
+    let message = response.status >= 500 ? UNREACHABLE : `Erreur ${response.status}`
+    try {
+      const body: unknown = await response.json()
+      if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
+        message = body.message
+      }
+    } catch {
+      // réponse sans corps JSON : on garde le message par défaut
+    }
+    throw new ApiError(response.status, message)
+  }
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+const post = (path: string, body: unknown) => request<void>(path, { method: 'POST', body: JSON.stringify(body) })
+
+// ---------------------------------------------------------------- formats renvoyés par l'API
+
+interface ApiSession {
+  id: string
+  player: string
+  game: string
+  startedAt: number
+  endedAt: number | null
+  status: 'EN_COURS' | 'TERMINEE'
+  scenarios: string[]
+  events: number
+  reports: number
+}
+
+interface ApiReport {
+  id: string
+  sessionId: string
+  player: string
+  scenario: string | null
+  category: string | null
+  description: string | null
+  status: string
+  createdAt: number
+  delaySeconds: number | null
+}
+
+interface ApiReportDetail {
+  report: ApiReport
+  events: { type: string; timestamp: number | null; data: unknown }[]
+}
+
+interface ApiActivity {
+  timestamp: number
+  title: string
+  detail: string
+  tone: Activity['tone']
+  admin: string | null
+}
+
+// ---------------------------------------------------------------- mise en forme
+
+const two = (value: number) => String(value).padStart(2, '0')
+const clock = (date: Date) => `${two(date.getHours())}:${two(date.getMinutes())}`
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+const DAY = 24 * 60 * 60 * 1000
+
+/** « Aujourd’hui, 14:32 », « Hier, 18:14 » ou « 12/11/2026, 09:05 » */
+export function formatDateTime(ms: number): string {
+  const date = new Date(ms)
+  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / DAY)
+  if (days === 0) return `Aujourd’hui, ${clock(date)}`
+  if (days === 1) return `Hier, ${clock(date)}`
+  return `${date.toLocaleDateString('fr-FR')}, ${clock(date)}`
+}
+
+/** « Il y a 24 min » pour moins d'une heure, sinon la date */
+function formatRelative(ms: number): string {
+  const minutes = Math.floor((Date.now() - ms) / 60000)
+  if (minutes < 1) return 'À l’instant'
+  if (minutes < 60) return `Il y a ${minutes} min`
+  return formatDateTime(ms)
+}
+
+function formatDuration(startMs: number, endMs: number): string {
+  const minutes = Math.max(0, Math.floor((endMs - startMs) / 60000))
+  if (minutes < 1) return '< 1 min'
+  if (minutes < 60) return `${minutes} min`
+  return `${Math.floor(minutes / 60)} h ${two(minutes % 60)}`
+}
+
+const SESSION_STATUS: Record<ApiSession['status'], SessionStatus> = { EN_COURS: 'En cours', TERMINEE: 'Terminée' }
+const REPORT_STATUS: Record<string, ReportStatus> = { A_QUALIFIER: 'À qualifier', EN_ANALYSE: 'En analyse', QUALIFIE: 'Qualifié' }
+
+function toSession(s: ApiSession): Session {
+  return {
+    id: s.id,
+    player: s.player,
+    game: s.game,
+    startedAt: formatDateTime(s.startedAt),
+    startedAtMs: s.startedAt,
+    duration: formatDuration(s.startedAt, s.endedAt ?? Date.now()),
+    status: SESSION_STATUS[s.status] ?? 'En attente',
+    scenario: s.scenarios.length > 0 ? s.scenarios.join(', ') : 'Aucun scénario',
+    events: s.events,
+    report: s.reports > 0,
+  }
+}
+
+function toReport(r: ApiReport): Report {
+  const description = (r.description ?? '').trim()
+  // Titre = première phrase de la description du joueur (60 caractères au plus)
+  const firstSentence = description.split(/[.!?\n]/)[0].trim()
+  const title = firstSentence.length > 60 ? `${firstSentence.slice(0, 57)}…` : firstSentence
+  return {
+    id: r.id,
+    sessionId: r.sessionId,
+    player: r.player,
+    scenario: r.scenario ?? 'Aucun scénario',
+    category: r.category ?? 'Non précisée',
+    title: title || 'Signalement sans description',
+    excerpt: description || 'Le joueur n’a pas décrit le problème.',
+    status: REPORT_STATUS[r.status] ?? 'À qualifier',
+    createdAt: formatRelative(r.createdAt),
+    createdAtMs: r.createdAt,
+    delaySeconds: r.delaySeconds,
+  }
+}
+
+// ---------------------------------------------------------------- contexte d'un signalement
+
+const PIECE_NAMES: Record<string, string> = { ROI: 'Roi', REINE: 'Reine', TOUR: 'Tour', FOU: 'Fou', CAVALIER: 'Cavalier', PION: 'Pion' }
+const BUG_NAMES: Record<string, string> = { CHRONO_FIGE: 'Chrono figé', COUP_DOUBLE: 'Coup double', REINES_INVISIBLES: 'Reines invisibles' }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** [ligne, colonne] du jeu → notation d'échecs : [6, 4] → « e2 » */
+function square(value: unknown): string {
+  if (!Array.isArray(value) || value.length !== 2) return '?'
+  const [row, col] = value as number[]
+  return `${'abcdefgh'[col] ?? '?'}${8 - row}`
+}
+
+/** Libellé lisible d'un événement envoyé par le jeu. */
+function describeEvent(type: string, data: unknown): string {
+  const d = isRecord(data) ? data : {}
+  switch (type) {
+    case 'COUP': {
+      const piece = PIECE_NAMES[String(d.piece)] ?? String(d.piece)
+      const color = d.couleur === 'NOIR' ? 'noir' : 'blanc'
+      return `Coup : ${piece} ${color} ${square(d.de)} → ${square(d.vers)}`
+    }
+    case 'BUG_APPLIQUE': return `Bug appliqué dans le jeu : ${BUG_NAMES[String(d.bug)] ?? String(d.bug)}`
+    case 'BUG_EXPLOITE': return `Le joueur a profité du bug : ${BUG_NAMES[String(d.bug)] ?? String(d.bug)}`
+    case 'ETAT_PLATEAU': return 'État de l’échiquier capturé au moment du signalement'
+    case 'ECHEC_ET_MAT': return `Échec et mat : victoire des ${String(d.vainqueur ?? '?').toLowerCase()}`
+    case 'PARTIE_GAGNEE': return 'Partie gagnée'
+    case 'PARTIE_PERDUE': return 'Partie perdue'
+    default: return type
+  }
+}
+
+/** Échiquier contenu dans le dernier événement ETAT_PLATEAU, s'il y en a un. */
+function extractBoard(events: ApiReportDetail['events']): BoardState | null {
+  const last = [...events].reverse().find((e) => e.type === 'ETAT_PLATEAU' && isRecord(e.data))
+  if (!last || !isRecord(last.data)) return null
+  const { joueurActif, historique, pieces } = last.data
+  if (!Array.isArray(pieces)) return null
+  return {
+    activePlayer: String(joueurActif ?? ''),
+    moves: Array.isArray(historique) ? historique.map(String) : [],
+    pieces: pieces.filter((p): p is BoardPiece => isRecord(p) && Array.isArray(p.position) && p.position.length === 2),
+  }
+}
+
+function toReportDetail(d: ApiReportDetail): ReportDetail {
+  const events: ReportEvent[] = d.events.map((e) => {
+    const date = e.timestamp === null ? null : new Date(e.timestamp)
+    return { type: e.type, label: describeEvent(e.type, e.data), time: date ? `${clock(date)}:${two(date.getSeconds())}` : '', data: e.data }
+  })
+  return { report: toReport(d.report), events, board: extractBoard(d.events) }
+}
+
+function toActivity(a: ApiActivity): Activity {
+  const date = new Date(a.timestamp)
+  return { ...a, time: `${clock(date)}:${two(date.getSeconds())}` }
+}
+
+// ---------------------------------------------------------------- appels
+
+export const adminApi = {
+  async getScenarios(): Promise<Scenario[]> {
+    return request<Scenario[]>('/admin/scenarios')
+  },
+  async getSessions(): Promise<Session[]> {
+    return (await request<ApiSession[]>('/admin/sessions')).map(toSession)
+  },
+  async getReports(): Promise<Report[]> {
+    return (await request<ApiReport[]>('/admin/signalements')).map(toReport)
+  },
+  /** Un signalement avec l'historique des événements et l'échiquier envoyés par le jeu. */
+  async getReportDetail(id: string): Promise<ReportDetail> {
+    return toReportDetail(await request<ApiReportDetail>(`/admin/signalements/${encodeURIComponent(id)}`))
+  },
+  /** Journal : commandes administrateur, signalements, débuts et fins de session (du plus récent au plus ancien). */
+  async getActivities(): Promise<Activity[]> {
+    return (await request<ApiActivity[]>('/admin/journal')).map(toActivity)
+  },
+  async activateScenario(scenarioId: string, sessionId: string): Promise<void> {
+    await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/activer`, { sessionId, admin: ADMIN_NAME })
+  },
+  async deactivateScenario(scenarioId: string, sessionId: string): Promise<void> {
+    await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/desactiver`, { sessionId, admin: ADMIN_NAME })
+  },
+  /** Vrai si l'API répond. */
+  async isOnline(): Promise<boolean> {
+    try {
+      await request<unknown>('/sante')
+      return true
+    } catch {
+      return false
+    }
+  },
+}
