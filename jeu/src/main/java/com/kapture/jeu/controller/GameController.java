@@ -5,11 +5,13 @@ import com.kapture.jeu.engine.Board;
 import com.kapture.jeu.engine.Piece;
 import com.kapture.jeu.engine.PieceColor;
 import com.kapture.jeu.engine.PieceType;
+import com.kapture.jeu.network.ReseauClient;
 import com.kapture.sdk.KaptureSDK;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -19,18 +21,13 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.util.Duration;
-import javafx.scene.control.Alert;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Contrôleur JavaFX faisant le pont entre l'interface utilisateur (Vues) et le moteur logique (Board).
- * Il relie aussi la partie à l'API Kapture via le SDK : envoi des coups, signalements,
- * et application des bugs expérimentaux activés par un administrateur.
- */
 public class GameController {
 
     @FXML private GridPane grillePlateau;
@@ -42,47 +39,62 @@ public class GameController {
     private static final int TAILLE_CASE = 120;
 
     private Board plateau;
-    
-    // Coordonnées de la pièce actuellement sélectionnée par le joueur
+
     private Integer ligSel = null;
     private Integer colSel = null;
 
-    private int tempsBlanc = 600; // Temps initial
+    private int tempsBlanc = 600;
     private int tempsNoir = 600;
     private Timeline chrono;
 
+    // --- Réseau 1v1 ---
+    private PieceColor maCouleur = PieceColor.BLANC;
+    private String monPseudo = "";
+    private String pseudoAdversaire = "";
+    private ReseauClient reseau;
+
     // --- Liaison avec l'API Kapture ---
     private KaptureSDK kapture;
-    /** Bugs expérimentaux connus au dernier tic d'horloge (pour détecter les changements). */
     private Set<String> bugsConnus = Set.of();
-    /** Camp ayant joué le dernier coup (pour repérer un joueur qui rejoue grâce au bug "coup double"). */
     private PieceColor dernierCamp = null;
-    /** Résultat de la partie pour le bêta-testeur ; null tant qu'elle n'est pas finie. */
     private Boolean victoire = null;
 
-    /**
-     * Méthode appelée automatiquement par JavaFX après le chargement du fichier FXML.
-     */
     @FXML
     public void initialize() {
         plateau = new Board();
-
-        // Ouverture de la session Kapture (sans bloquer le jeu si l'API est arrêtée)
         kapture = new KaptureSDK(KaptureConfig.apiUrl());
-        kapture.startSession(KaptureConfig.joueurId(), KaptureConfig.JEU_ID);
+    }
 
+    /**
+     * Appelée par le HubController juste après le chargement du FXML.
+     */
+    public void configurerPartieReseau(String couleurStr, String monPseudo, String pseudoAdversaire, ReseauClient reseau) {
+        this.maCouleur = "NOIR".equals(couleurStr) ? PieceColor.NOIR : PieceColor.BLANC;
+        this.monPseudo = monPseudo;
+        this.pseudoAdversaire = pseudoAdversaire;
+        this.reseau = reseau;
+
+        // Démarre la session Kapture avec le pseudo tapé dans le Hub
+        String idJoueur = (monPseudo != null && !monPseudo.isBlank()) ? monPseudo : KaptureConfig.joueurId();
+        kapture.startSession(idJoueur, KaptureConfig.JEU_ID);
+
+        majTexteInfo();
         majAffichage();
         lancerChrono();
     }
 
-    /**
-     * Démarre une boucle qui décrémente l'horloge du joueur actif chaque seconde.
-     */
+   private void majTexteInfo() {
+        String trait = (plateau.getJoueurActif() == maCouleur) ? "À votre tour" : "Tour de " + pseudoAdversaire;
+        labelInfo.setWrapText(true);
+        labelInfo.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        labelInfo.setAlignment(javafx.geometry.Pos.CENTER);
+        labelInfo.setText(monPseudo + " (" + maCouleur + ")\nvs " + pseudoAdversaire + "\n" + trait);
+    }
+
     private void lancerChrono() {
         chrono = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
             appliquerChangementsDeBugs();
 
-            // Bug expérimental : l'horloge ne décompte plus
             if (kapture.estBugActif(KaptureConfig.BUG_CHRONO_FIGE)) {
                 return;
             }
@@ -99,11 +111,6 @@ public class GameController {
         chrono.play();
     }
 
-    /**
-     * Compare les bugs expérimentaux actifs à ceux du tic précédent. En cas de changement,
-     * l'échiquier est redessiné et chaque nouveau bug est tracé dans les événements.
-     * Rien n'est affiché au joueur : c'est à lui de remarquer l'anomalie.
-     */
     private void appliquerChangementsDeBugs() {
         Set<String> actifs = kapture.getBugsActifs();
         if (actifs.equals(bugsConnus)) {
@@ -118,9 +125,6 @@ public class GameController {
         majAffichage();
     }
 
-    /**
-     * Formate et affiche le temps restant dans le label correspondant.
-     */
     private void majTemps(Label label, int totalSec) {
         int min = totalSec / 60;
         int sec = totalSec % 60;
@@ -128,7 +132,8 @@ public class GameController {
     }
 
     /**
-     * Reconstruit la grille JavaFX en fonction de l'état actuel de la matrice Board.
+     * Reconstruit la grille en retournant l'échiquier à 180° si le joueur joue les NOIRS,
+     * afin que chaque joueur ait toujours ses pions devant soi (en bas).
      */
     private void majAffichage() {
         grillePlateau.getChildren().clear();
@@ -139,15 +144,13 @@ public class GameController {
                 casePlateau.setPrefSize(TAILLE_CASE, TAILLE_CASE);
 
                 if (ligSel != null && ligSel == lig && colSel != null && colSel == col) {
-                    casePlateau.setStyle("-fx-background-color: #7b61ff;"); 
+                    casePlateau.setStyle("-fx-background-color: #7b61ff;");
                 } else if ((lig + col) % 2 == 0) {
-                    casePlateau.setStyle("-fx-background-color: #f0d9b5;"); 
+                    casePlateau.setStyle("-fx-background-color: #f0d9b5;");
                 } else {
-                    casePlateau.setStyle("-fx-background-color: #b58863;"); 
+                    casePlateau.setStyle("-fx-background-color: #b58863;");
                 }
 
-                // Insertion de la pièce si la case n'est pas vide
-                // Bug expérimental : les reines sont présentes mais ne sont plus dessinées
                 Piece p = plateau.getPiece(lig, col);
                 boolean masquee = p != null && p.getType() == PieceType.REINE
                         && kapture.estBugActif(KaptureConfig.BUG_REINES_INVISIBLES);
@@ -161,63 +164,60 @@ public class GameController {
                 final int c = col;
                 casePlateau.setOnMouseClicked(e -> clicCase(l, c));
 
-                grillePlateau.add(casePlateau, col, lig);
+                // Retournement visuel pour le joueur NOIR : ses pièces (lignes 0 et 1) passent en bas (lignes 7 et 6)
+                int colAffichage = (maCouleur == PieceColor.NOIR) ? (TAILLE_PLATEAU - 1 - col) : col;
+                int ligAffichage = (maCouleur == PieceColor.NOIR) ? (TAILLE_PLATEAU - 1 - lig) : lig;
+
+                grillePlateau.add(casePlateau, colAffichage, ligAffichage);
             }
         }
     }
 
-    /**
-     * Gère la logique de sélection et de déplacement lors d'un clic
-     */
     private void clicCase(int lig, int col) {
+        // Verrouillage : impossible de jouer si ce n'est pas le tour de notre couleur
+        if (plateau.getJoueurActif() != maCouleur) {
+            return;
+        }
+
         if (ligSel == null && colSel == null) {
-            // Premier clic : sélection de la pièce
             Piece pClic = plateau.getPiece(lig, col);
-            if (pClic != null && pClic.getCouleur() == plateau.getJoueurActif()) {
+            if (pClic != null && pClic.getCouleur() == maCouleur) {
                 ligSel = lig;
                 colSel = col;
             }
         } else {
-            // Second clic : annulation ou tentative de déplacement
             if (ligSel == lig && colSel == col) {
-                ligSel = null; // Annulation si clic sur la même case
+                ligSel = null;
                 colSel = null;
             } else {
                 PieceColor camp = plateau.getJoueurActif();
                 Piece pieceJouee = plateau.getPiece(ligSel, colSel);
-                boolean deplacementOk = plateau.deplacerPiece(ligSel, colSel, lig, col);
+                int oldLig = ligSel;
+                int oldCol = colSel;
+
+                boolean deplacementOk = plateau.deplacerPiece(oldLig, oldCol, lig, col);
                 if (deplacementOk) {
-                    boolean coupBonus = envoyerCoup(camp, pieceJouee, ligSel, colSel, lig, col);
+                    boolean coupBonus = envoyerCoup(camp, pieceJouee, oldLig, oldCol, lig, col);
                     ligSel = null;
                     colSel = null;
-                    
-                    // DÉTECTION DE FIN DE PARTIE
-                    if (plateau.estEchecEtMat(plateau.getJoueurActif())) {
-                        chrono.pause(); // Arrêt du temps
-                        
-                        String vainqueur = (plateau.getJoueurActif() == PieceColor.BLANC) ? "NOIRS" : "BLANCS";
 
-                        // Le bêta-testeur joue les Blancs : la partie est gagnée si les Noirs sont mat.
-                        // La session reste ouverte jusqu'à la fermeture du jeu pour permettre un signalement.
-                        victoire = (plateau.getJoueurActif() == PieceColor.NOIR);
-                        kapture.trackEvent("ECHEC_ET_MAT", Map.of("vainqueur", vainqueur));
-                        
-                        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                        alert.setTitle("Fin de partie");
-                        alert.setHeaderText("Échec et Mat !");
-                        alert.setContentText("Victoire des " + vainqueur + " !");
-                        alert.showAndWait();
-                        
-                        grillePlateau.setDisable(true);
-                    } else if (kapture.estBugActif(KaptureConfig.BUG_COUP_DOUBLE) && !coupBonus) {
-                        // Bug expérimental : le trait ne change pas, le même joueur peut rejouer une fois
+                    boolean garderTrait = false;
+                    if (!plateau.estEchecEtMat(plateau.getJoueurActif())
+                            && kapture.estBugActif(KaptureConfig.BUG_COUP_DOUBLE) && !coupBonus) {
                         plateau.rendreLeTrait();
+                        garderTrait = true;
                     }
-                    
+
+                    // Envoi du déplacement à l'adversaire via WebSocket
+                    if (reseau != null) {
+                        reseau.envoyerMessage("MOVE:" + oldLig + "," + oldCol + "," + lig + "," + col + "," + garderTrait);
+                    }
+
+                    majTexteInfo();
+                    verifierFinDePartie();
                 } else {
-                    // Si le déplacement échoue, on tente de sélectionner la nouvelle case
                     Piece pClic = plateau.getPiece(lig, col);
-                    if (pClic != null && pClic.getCouleur() == plateau.getJoueurActif()) {
+                    if (pClic != null && pClic.getCouleur() == maCouleur) {
                         ligSel = lig;
                         colSel = col;
                     } else {
@@ -227,12 +227,46 @@ public class GameController {
                 }
             }
         }
-        majAffichage(); // Rafraîchissement après chaque interaction
+        majAffichage();
     }
 
     /**
-     * Associe un caractère à chaque type et couleur de pièce.
+     * Applique le déplacement envoyé par l'adversaire sur le plateau local.
      */
+    public void recevoirCoupAdverse(int ligDep, int colDep, int ligArr, int colArr, boolean garderTrait) {
+        boolean ok = plateau.deplacerPiece(ligDep, colDep, ligArr, colArr);
+        if (ok) {
+            if (garderTrait) {
+                plateau.rendreLeTrait();
+            }
+            ligSel = null;
+            colSel = null;
+            majTexteInfo();
+            majAffichage();
+            verifierFinDePartie();
+        }
+    }
+
+    private void verifierFinDePartie() {
+        if (plateau.estEchecEtMat(plateau.getJoueurActif())) {
+            chrono.pause();
+
+            PieceColor campGagnant = (plateau.getJoueurActif() == PieceColor.BLANC) ? PieceColor.NOIR : PieceColor.BLANC;
+            String vainqueur = (campGagnant == PieceColor.BLANC) ? "BLANCS" : "NOIRS";
+
+            victoire = (campGagnant == maCouleur);
+            kapture.trackEvent("ECHEC_ET_MAT", Map.of("vainqueur", vainqueur));
+
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Fin de partie");
+            alert.setHeaderText("Échec et Mat !");
+            alert.setContentText("Victoire des " + vainqueur + " !");
+            alert.showAndWait();
+
+            grillePlateau.setDisable(true);
+        }
+    }
+
     private String getIconePiece(Piece p) {
         return switch (p.getCouleur()) {
             case BLANC -> switch (p.getType()) {
@@ -246,12 +280,6 @@ public class GameController {
         };
     }
 
-    /**
-     * Envoie le coup joué à Kapture. Si le même camp joue deux fois de suite,
-     * c'est que le joueur a profité du bug "coup double" : on le trace aussi.
-     *
-     * @return {@code true} si ce coup est un second coup consécutif du même camp
-     */
     private boolean envoyerCoup(PieceColor camp, Piece piece, int ligDep, int colDep, int ligArr, int colArr) {
         Map<String, Object> coup = new LinkedHashMap<>();
         coup.put("couleur", camp.name());
@@ -268,13 +296,9 @@ public class GameController {
         return coupBonus;
     }
 
-    /**
-     * Boîte de dialogue de signalement : envoie la description du joueur à l'API Kapture,
-     * avec l'état de l'échiquier et l'historique des derniers événements.
-     */
     @FXML
     public void actionSignaler() {
-        chrono.pause(); // Suspension du chrono pendant le signalement
+        chrono.pause();
 
         Dialog<String> boite = new Dialog<>();
         boite.setTitle("Signaler une anomalie");
@@ -295,7 +319,6 @@ public class GameController {
         res.ifPresent(desc -> {
             labelInfo.setText("Envoi du signalement...");
 
-            // L'état de l'échiquier est ajouté à l'historique joint au signalement
             kapture.trackEvent("ETAT_PLATEAU", plateau.etatPourKapture());
             kapture.reportBug("ANOMALIE", desc).thenAccept(etat -> Platform.runLater(() ->
                     labelInfo.setText(switch (etat) {
@@ -305,12 +328,9 @@ public class GameController {
                     })));
         });
 
-        chrono.play(); // Reprise du jeu
+        chrono.play();
     }
 
-    /**
-     * Appelée à la fermeture du jeu : termine la session Kapture et envoie les derniers événements.
-     */
     public void fermer() {
         if (chrono != null) {
             chrono.stop();
@@ -319,7 +339,7 @@ public class GameController {
             if (victoire != null) {
                 kapture.endSession(victoire);
             }
-            kapture.close(); // sans résultat connu, la session est close en "ABANDON"
+            kapture.close();
         }
     }
 }
