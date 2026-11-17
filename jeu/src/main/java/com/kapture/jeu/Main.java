@@ -1,6 +1,5 @@
 package com.kapture.jeu;
 
-import com.kapture.jeu.controller.GameController;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Rectangle2D;
@@ -13,18 +12,16 @@ import javafx.stage.Stage;
  */
 public class Main extends Application {
 
-    private GameController controleur;
-
     @Override
     public void start(Stage fenetre) throws Exception {
-        FXMLLoader chargeur = new FXMLLoader(Main.class.getResource("game.fxml"));
+        // 1. On charge désormais le Hub de connexion au démarrage
+        FXMLLoader chargeur = new FXMLLoader(Main.class.getResource("/com/kapture/jeu/hub.fxml"));
         Scene scene = new Scene(chargeur.load());
-        controleur = chargeur.getController();
 
-        fenetre.setTitle("Kapture - Échecs");
+        fenetre.setTitle("Kapture - Connexion");
         fenetre.setScene(scene);
 
-        // Forçage de la mise en plein écran
+        // 2. Forçage de la mise en plein écran (tu peux le garder)
         Rectangle2D ecran = Screen.getPrimary().getVisualBounds();
         fenetre.setX(ecran.getMinX());
         fenetre.setY(ecran.getMinY());
@@ -34,12 +31,12 @@ public class Main extends Application {
         fenetre.show();
     }
 
-    /** Appelée par JavaFX à la fermeture de la fenêtre : clôt la session Kapture. */
+    /** Appelée par JavaFX à la fermeture de la fenêtre */
     @Override
     public void stop() {
-        if (controleur != null) {
-            controleur.fermer();
-        }
+        System.out.println("Fermeture de l'application Kapture...");
+        // Note : L'arrêt propre de la session API (controleur.fermer()) 
+        // devra être géré plus tard quand on branchera le SDK.
     }
 
     public static void main(String[] args) {
