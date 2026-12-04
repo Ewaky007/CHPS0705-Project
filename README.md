@@ -8,11 +8,11 @@ Ce dossier réunit les quatre parties du projet, toutes reliées par l'API REST.
 ```text
 kapture/
 ├── docker-compose.yml   Base MySQL (un seul conteneur)
-├── database/            Schéma SQL (init.sql) et mise à niveau (migration_v2.sql)
+├── database/            Schéma SQL (init.sql) et migrations de base
 ├── kapture-api/         API REST — Spring Boot, Java 21          → http://localhost:8080
 ├── sdk/                 SDK Java que le jeu utilise pour parler à l'API
 ├── jeu/                 Jeu d'échecs du bêta-testeur — JavaFX
-└── frontend/            Interface d'administration — React + Vite → http://localhost:5173
+└── frontend/            Interface web (admin + accès joueur) — React + Vite → http://localhost:5173
 ```
 
 ```text
@@ -47,11 +47,26 @@ docker compose up -d
 
 ```bash
 cd kapture-api
-mvn spring-boot:run
+```
+
+Au premier démarrage, créer le compte administrateur avec des variables d'environnement
+(identifiant et mot de passe de 12 caractères minimum). Le mot de passe est enregistré haché
+dans la base. Il n'y a pas d'inscription administrateur publique. Dans PowerShell :
+
+```powershell
+$env:KAPTURE_ADMIN_USERNAME = "votre-identifiant"
+$env:KAPTURE_ADMIN_PASSWORD = Read-Host "Mot de passe administrateur (12 caractères minimum)"
+.\mvnw.cmd spring-boot:run
 ```
 
 Au démarrage, l'API ajoute les données de référence si elles manquent : le jeu `ECHECS`,
 trois joueurs de test fictifs (`JOU-001` à `JOU-003`) et trois bugs expérimentaux.
+Un utilisateur peut créer un compte sur `/inscription`; son rôle est `user` par défaut.
+Un profil joueur de jeu est créé et lié automatiquement, sans inventer d'informations personnelles.
+Le compte initial est créé uniquement si la base ne contient encore aucun administrateur ;
+changer les variables d'environnement ensuite ne réinitialise pas son mot de passe. Les routes
+`/api/v1/admin/**` sont accessibles seulement après connexion. Les comptes sont stockés dans
+`users` avec le rôle `admin` ou `user` (`user` par défaut).
 
 **3. Frontend** — ouvrir ensuite http://localhost:5173
 
@@ -68,7 +83,7 @@ cd sdk && mvn install      # la première fois, et après chaque modification du
 cd ../jeu && mvn javafx:run
 ```
 
-Le jeu se connecte à `http://localhost:8080` en tant que `JOU-001`. Pour changer :
+Le jeu se connecte à `http://localhost:8080` avec l'identifiant joueur affiché dans l'espace utilisateur. Pour le changer :
 
 ```bash
 KAPTURE_JOUEUR=JOU-002 KAPTURE_API_URL=http://localhost:8080 mvn javafx:run
@@ -80,7 +95,9 @@ L'API peut tourner sur une base H2 en mémoire (les données sont perdues à l'a
 
 ```bash
 cd kapture-api
-mvn spring-boot:run -Dspring-boot.run.profiles=h2
+$env:KAPTURE_ADMIN_USERNAME = "votre-identifiant"
+$env:KAPTURE_ADMIN_PASSWORD = Read-Host "Mot de passe administrateur (12 caractères minimum)"
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
 ```
 
 ### Base MySQL déjà créée avec le schéma d'origine
@@ -90,8 +107,14 @@ ne la supprimez pas et ne relancez pas `init.sql` : appliquez une seule fois le 
 niveau, qui ajoute les colonnes et la table manquantes sans toucher aux données.
 
 ```bash
-sudo mysql < database/migration_v2.sql
+sudo mysql --database=NOM_BASE_EXISTANTE < database/migration_v2.sql
 ```
+
+Pour une base existante, exécuter ensuite `database/migration_v3.sql` en sélectionnant la même
+base (`--database=NOM_BASE_EXISTANTE`). Elle crée `users` et copie les comptes administrateur et
+joueur existants sans créer une autre base ni supprimer les anciennes tables.
+Exécuter enfin `database/migration_v4.sql` sur cette même base pour rendre facultatives les
+informations personnelles des profils joueur générés pour les nouveaux comptes.
 
 Au démarrage, l'API ajoute ensuite le jeu `ECHECS`, les joueurs de test et les bugs
 expérimentaux s'ils manquent, sans modifier les lignes existantes.
@@ -184,8 +207,11 @@ curl localhost:8080/api/v1/admin/sessions
 
 ## Limites actuelles
 
-- **Pas d'authentification** : toutes les routes, y compris `/admin`, sont ouvertes
-  (`SecurityConfig.java`). Acceptable en local pour le POC, à sécuriser avant toute mise en ligne.
+- **Démo locale uniquement** : l'inscription utilisateur est ouverte et ne vérifie pas l'adresse e-mail.
+  Ne pas exposer cette inscription publiquement sans ajouter une vraie vérification d'identité.
+- Le jeu reste une application JavaFX séparée : le navigateur ne peut pas lancer automatiquement
+  un programme installé sur l'ordinateur. La page utilisateur fournit l'identifiant lié et la
+  commande à exécuter sur un ordinateur équipé de Java 21 et du projet.
 - Le nom de l'administratrice est fixé dans `frontend/src/api.ts` (`ADMIN_NAME`).
 - La page **Analyse comportementale** affiche encore des pourcentages de démonstration.
 - Le statut d'un signalement (« À qualifier », « En analyse », « Qualifié ») ne peut pas encore
