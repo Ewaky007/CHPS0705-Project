@@ -4,6 +4,7 @@ import com.thornes.kapture.dto.AdminDto;
 import com.thornes.kapture.service.AdminService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,8 +52,8 @@ public class AdminController {
     @PostMapping("/scenarios/{scenarioId}/activer")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void activer(@PathVariable("scenarioId") String scenarioId,
-                        @RequestBody AdminDto.CommandeScenario commande) {
-        service.activer(scenarioId, commande);
+                        @RequestBody AdminDto.CommandeScenario commande, Authentication authentication) {
+        service.activer(scenarioId, commande, authentication.getName());
     }
 
     @PostMapping("/scenarios/{scenarioId}/desactiver")

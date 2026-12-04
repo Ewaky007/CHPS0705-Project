@@ -17,19 +17,18 @@ public class Joueur {
     @Column(nullable = false, length = 50)
     private String pseudonyme;
 
-    @Column(nullable = false, length = 50)
+    @Column(length = 50)
     private String nom;
 
-    @Column(nullable = false, length = 50)
+    @Column(length = 50)
     private String prenom;
 
-    @Column(nullable = false)
-    private int age;
+    private Integer age;
 
-    @Column(nullable = false, length = 100)
+    @Column(length = 100)
     private String email;
 
-    @Column(nullable = false, length = 34)
+    @Column(length = 34)
     private String iban;
 
     @Column(name = "cree_le")
@@ -49,11 +48,17 @@ public class Joueur {
         this.creeLe = LocalDateTime.now();
     }
 
+    public Joueur(String id, String pseudonyme) {
+        this.id = id;
+        this.pseudonyme = pseudonyme;
+        this.creeLe = LocalDateTime.now();
+    }
+
     public String getId() { return id; }
     public String getPseudonyme() { return pseudonyme; }
     public String getNom() { return nom; }
     public String getPrenom() { return prenom; }
-    public int getAge() { return age; }
+    public Integer getAge() { return age; }
     public String getEmail() { return email; }
     public String getIban() { return iban; }
     public LocalDateTime getCreeLe() { return creeLe; }
