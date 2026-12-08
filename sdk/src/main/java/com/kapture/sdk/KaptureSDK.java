@@ -165,9 +165,70 @@ public class KaptureSDK implements AutoCloseable {
         return signalementsEnAttente.size();
     }
 
+    public void bugRemarque(String code, Map<String, ?> details) {
+        trackEvent(TypesEvenement.BUG_REMARQUE, donneesBug(code, details));
+    }
+
+    public void bugExploite(String code, Map<String, ?> details) {
+        trackEvent(TypesEvenement.BUG_EXPLOITE, donneesBug(code, details));
+    }
+
+    public void signalerAnomalie(String regle, Map<String, ?> details) {
+        Map<String, Object> donnees = new LinkedHashMap<>();
+        if (details != null) {
+            donnees.putAll(details);
+        }
+        donnees.put(TypesEvenement.CLE_REGLE, regle);
+        donnees.put("bugsActifs", List.copyOf(bugsActifs));
+        trackEvent(TypesEvenement.INVARIANT_VIOLE, donnees);
+    }
+
+    private volatile boolean captureErreursActive;
+
+    public synchronized void activerCaptureErreurs() {
+        if (captureErreursActive) {
+            return;
+        }
+        captureErreursActive = true;
+        Thread.UncaughtExceptionHandler precedent = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((fil, erreur) -> {
+            try {
+                Map<String, Object> donnees = new LinkedHashMap<>();
+                donnees.put(TypesEvenement.CLE_REGLE, erreur.getClass().getSimpleName());
+                donnees.put("exception", erreur.getClass().getName());
+                donnees.put("message", String.valueOf(erreur.getMessage()));
+                donnees.put("fil", fil.getName());
+                StackTraceElement[] pile = erreur.getStackTrace();
+                if (pile.length > 0) {
+                    donnees.put("origine", pile[0].toString());
+                }
+                donnees.put("bugsActifs", List.copyOf(bugsActifs));
+                trackEvent(TypesEvenement.CRASH, donnees);
+                if (!executeur.isShutdown()) {
+                    executeur.execute(this::envoyerEvenements);
+                }
+            } catch (RuntimeException ignoree) {
+            }
+            if (precedent != null) {
+                precedent.uncaughtException(fil, erreur);
+            } else {
+                erreur.printStackTrace();
+            }
+        });
+    }
+
+    private static Map<String, Object> donneesBug(String code, Map<String, ?> details) {
+        Map<String, Object> donnees = new LinkedHashMap<>();
+        if (details != null) {
+            donnees.putAll(details);
+        }
+        donnees.put(TypesEvenement.CLE_BUG, code);
+        return donnees;
+    }
+
     /** Termine la session en cours sur une victoire ou une défaite du joueur. */
     public void endSession(boolean victoire) {
-        trackEvent(victoire ? "PARTIE_GAGNEE" : "PARTIE_PERDUE", null);
+        trackEvent(victoire ? TypesEvenement.PARTIE_GAGNEE : TypesEvenement.PARTIE_PERDUE, null);
         terminer(victoire ? "VICTOIRE" : "DEFAITE");
     }
 

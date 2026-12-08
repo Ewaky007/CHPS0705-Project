@@ -38,4 +38,20 @@ public final class AdminDto {
     /** Corps de POST /api/v1/admin/scenarios/{id}/activer et /desactiver */
     public record CommandeScenario(String sessionId, String admin) {
     }
+
+    public record BehaviourProfile(String code, String title, String description, int count) {
+    }
+
+    public record BugExposure(String sessionId, String player, String scenarioId, String scenario,
+                              boolean advantageous, boolean noticed, int exploitations,
+                              int exploitationsBeforeReport, boolean reported, Long delaySeconds, String profile) {
+    }
+
+    public record RealBug(String sessionId, String player, String source, String rule, String description,
+                          long detectedAt, int occurrences, String classification, String reportId) {
+    }
+
+    public record Analysis(int sessionCount, int exposureCount, List<BehaviourProfile> profiles,
+                           List<BugExposure> exposures, List<RealBug> realBugs) {
+    }
 }

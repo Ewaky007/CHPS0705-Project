@@ -82,7 +82,9 @@ CREATE TABLE IF NOT EXISTS EVENEMENT (
     horodatage TIMESTAMP NOT NULL,
     etat_jeu TEXT,
     FOREIGN KEY (partie_id) REFERENCES PARTIE(id),
-    FOREIGN KEY (bug_id) REFERENCES BUG(id)
+    FOREIGN KEY (bug_id) REFERENCES BUG(id),
+    INDEX idx_evenement_type (type),
+    INDEX idx_evenement_partie_horodatage (partie_id, horodatage)
 );
 
 CREATE TABLE IF NOT EXISTS SIGNALEMENT (
@@ -93,6 +95,7 @@ CREATE TABLE IF NOT EXISTS SIGNALEMENT (
     categorie VARCHAR(50),
     description TEXT,
     statut VARCHAR(20) NOT NULL DEFAULT 'A_QUALIFIER',
+    classification VARCHAR(30),
     signale_le TIMESTAMP NOT NULL,
     evenements_avant TEXT,
     FOREIGN KEY (joueur_id) REFERENCES JOUEUR(id),

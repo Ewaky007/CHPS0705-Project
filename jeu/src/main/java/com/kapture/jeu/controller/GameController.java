@@ -22,6 +22,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.util.Duration;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +44,8 @@ public class GameController {
     private Integer ligSel = null;
     private Integer colSel = null;
 
-    private int tempsBlanc = 600;
-    private int tempsNoir = 600;
+    private int tempsBlanc = KaptureConfig.tempsPartieSecondes();
+    private int tempsNoir = KaptureConfig.tempsPartieSecondes();
     private Timeline chrono;
 
     // --- Réseau 1v1 ---
@@ -59,10 +60,17 @@ public class GameController {
     private PieceColor dernierCamp = null;
     private Boolean victoire = null;
 
+    private static final int SEUIL_CHRONO_FIGE_SEC = 15;
+    private boolean coupBonusAccorde = false;
+    private int secondesFigees = 0;
+    private final Set<String> bugsRemarques = new HashSet<>();
+    private final Set<String> anomaliesEnvoyees = new HashSet<>();
+
     @FXML
     public void initialize() {
         plateau = new Board();
         kapture = new KaptureSDK(KaptureConfig.apiUrl());
+        kapture.activerCaptureErreurs();
     }
 
     /**
@@ -96,6 +104,9 @@ public class GameController {
             appliquerChangementsDeBugs();
 
             if (kapture.estBugActif(KaptureConfig.BUG_CHRONO_FIGE)) {
+                if (plateau.getJoueurActif() == maCouleur) {
+                    secondesFigees++;
+                }
                 return;
             }
 
@@ -106,6 +117,7 @@ public class GameController {
                 tempsNoir--;
                 majTemps(labelTempsNoir, tempsNoir);
             }
+            verifierChrono();
         }));
         chrono.setCycleCount(Timeline.INDEFINITE);
         chrono.play();
@@ -182,6 +194,7 @@ public class GameController {
         if (ligSel == null && colSel == null) {
             Piece pClic = plateau.getPiece(lig, col);
             if (pClic != null && pClic.getCouleur() == maCouleur) {
+                noterSelection(pClic);
                 ligSel = lig;
                 colSel = col;
             }
@@ -192,12 +205,16 @@ public class GameController {
             } else {
                 PieceColor camp = plateau.getJoueurActif();
                 Piece pieceJouee = plateau.getPiece(ligSel, colSel);
+                Piece pieceVisee = plateau.getPiece(lig, col);
+                int piecesAvant = plateau.nombrePieces();
                 int oldLig = ligSel;
                 int oldCol = colSel;
 
                 boolean deplacementOk = plateau.deplacerPiece(oldLig, oldCol, lig, col);
                 if (deplacementOk) {
                     boolean coupBonus = envoyerCoup(camp, pieceJouee, oldLig, oldCol, lig, col);
+                    noterCapture(pieceVisee);
+                    noterExploitationChrono();
                     ligSel = null;
                     colSel = null;
 
@@ -206,7 +223,9 @@ public class GameController {
                             && kapture.estBugActif(KaptureConfig.BUG_COUP_DOUBLE) && !coupBonus) {
                         plateau.rendreLeTrait();
                         garderTrait = true;
+                        coupBonusAccorde = true;
                     }
+                    verifierInvariants(piecesAvant);
 
                     // Envoi du déplacement à l'adversaire via WebSocket
                     if (reseau != null) {
@@ -218,6 +237,7 @@ public class GameController {
                 } else {
                     Piece pClic = plateau.getPiece(lig, col);
                     if (pClic != null && pClic.getCouleur() == maCouleur) {
+                        noterSelection(pClic);
                         ligSel = lig;
                         colSel = col;
                     } else {
@@ -234,11 +254,15 @@ public class GameController {
      * Applique le déplacement envoyé par l'adversaire sur le plateau local.
      */
     public void recevoirCoupAdverse(int ligDep, int colDep, int ligArr, int colArr, boolean garderTrait) {
+        PieceColor campAdverse = plateau.getJoueurActif();
+        int piecesAvant = plateau.nombrePieces();
         boolean ok = plateau.deplacerPiece(ligDep, colDep, ligArr, colArr);
         if (ok) {
+            dernierCamp = campAdverse;
             if (garderTrait) {
                 plateau.rendreLeTrait();
             }
+            verifierInvariants(piecesAvant);
             ligSel = null;
             colSel = null;
             majTexteInfo();
@@ -290,10 +314,61 @@ public class GameController {
 
         boolean coupBonus = (camp == dernierCamp);
         if (coupBonus) {
-            kapture.trackEvent("BUG_EXPLOITE", Map.of("bug", KaptureConfig.BUG_COUP_DOUBLE));
+            if (coupBonusAccorde) {
+                kapture.bugExploite(KaptureConfig.BUG_COUP_DOUBLE, Map.of("piece", piece.getType().name()));
+            } else {
+                kapture.signalerAnomalie("TOUR_DOUBLE_NON_PREVU", Map.of("couleur", camp.name()));
+            }
         }
+        coupBonusAccorde = false;
         dernierCamp = camp;
         return coupBonus;
+    }
+
+    private void noterSelection(Piece piece) {
+        if (piece.getType() == PieceType.REINE && kapture.estBugActif(KaptureConfig.BUG_REINES_INVISIBLES)) {
+            remarquer(KaptureConfig.BUG_REINES_INVISIBLES, "SELECTION_REINE_INVISIBLE");
+        }
+    }
+
+    private void noterCapture(Piece pieceCapturee) {
+        if (pieceCapturee != null && pieceCapturee.getType() == PieceType.REINE
+                && kapture.estBugActif(KaptureConfig.BUG_REINES_INVISIBLES)) {
+            remarquer(KaptureConfig.BUG_REINES_INVISIBLES, "CAPTURE_REINE_INVISIBLE");
+        }
+    }
+
+    private void noterExploitationChrono() {
+        if (secondesFigees >= SEUIL_CHRONO_FIGE_SEC) {
+            kapture.bugExploite(KaptureConfig.BUG_CHRONO_FIGE, Map.of("secondesGagnees", secondesFigees));
+        }
+        secondesFigees = 0;
+    }
+
+    private void remarquer(String code, String action) {
+        if (bugsRemarques.add(code)) {
+            kapture.bugRemarque(code, Map.of("action", action));
+        }
+    }
+
+    private void verifierInvariants(int piecesAvant) {
+        int roisBlancs = plateau.compter(PieceType.ROI, PieceColor.BLANC);
+        int roisNoirs = plateau.compter(PieceType.ROI, PieceColor.NOIR);
+        if (roisBlancs != 1 || roisNoirs != 1) {
+            kapture.signalerAnomalie("UN_ROI_PAR_CAMP", Map.of("roisBlancs", roisBlancs, "roisNoirs", roisNoirs));
+        }
+        int pieces = plateau.nombrePieces();
+        if (pieces > piecesAvant) {
+            kapture.signalerAnomalie("PIECES_EN_PLUS", Map.of("avant", piecesAvant, "apres", pieces));
+        } else if (piecesAvant - pieces > 1) {
+            kapture.signalerAnomalie("PLUSIEURS_PIECES_PRISES", Map.of("avant", piecesAvant, "apres", pieces));
+        }
+    }
+
+    private void verifierChrono() {
+        if ((tempsBlanc < 0 || tempsNoir < 0) && anomaliesEnvoyees.add("CHRONO_NEGATIF")) {
+            kapture.signalerAnomalie("CHRONO_NEGATIF", Map.of("tempsBlanc", tempsBlanc, "tempsNoir", tempsNoir));
+        }
     }
 
     @FXML

@@ -144,7 +144,6 @@ public class Board {
         return false;
     }
 
-
     /**
      * Vérifie si le joueur de la couleur donnée est en Échec et Mat.
      */
@@ -193,7 +192,29 @@ public class Board {
         return true;
     }
 
+    public int compter(PieceType type, PieceColor couleur) {
+        int total = 0;
+        for (Piece[] ligne : grille) {
+            for (Piece p : ligne) {
+                if (p != null && p.getType() == type && p.getCouleur() == couleur) {
+                    total++;
+                }
+            }
+        }
+        return total;
+    }
 
+    public int nombrePieces() {
+        int total = 0;
+        for (Piece[] ligne : grille) {
+            for (Piece p : ligne) {
+                if (p != null) {
+                    total++;
+                }
+            }
+        }
+        return total;
+    }
 
     /**
      * Rend le trait au joueur qui vient de jouer (il pourra rejouer).

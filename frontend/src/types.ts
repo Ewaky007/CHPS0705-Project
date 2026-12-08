@@ -100,3 +100,54 @@ export interface Activity {
   /** Administrateur à l'origine de l'action (null pour une action du jeu) */
   admin: string | null
 }
+
+export type ProfileCode =
+  | 'DECLARATION_IMMEDIATE'
+  | 'EXPLOITATION_SIGNALEE'
+  | 'OBSERVATION_SILENCIEUSE'
+  | 'EXPLOITATION_VOLONTAIRE'
+  | 'UTILISATION_NON_IDENTIFIEE'
+  | 'EXPOSITION_SANS_REACTION'
+
+export interface BehaviourProfile {
+  code: ProfileCode
+  title: string
+  description: string
+  count: number
+}
+
+export interface BugExposure {
+  sessionId: string
+  player: string
+  scenarioId: string
+  scenario: string
+  advantageous: boolean
+  noticed: boolean
+  exploitations: number
+  exploitationsBeforeReport: number
+  reported: boolean
+  delaySeconds: number | null
+  profile: ProfileCode
+}
+
+export type RealBugClassification = 'VRAI_BUG_CONFIRME' | 'VRAI_BUG_NON_SIGNALE' | 'VRAI_BUG_PROBABLE'
+
+export interface RealBug {
+  sessionId: string
+  player: string
+  source: 'ANOMALIE' | 'SIGNALEMENT'
+  rule: string | null
+  description: string | null
+  detectedAt: number
+  occurrences: number
+  classification: RealBugClassification
+  reportId: string | null
+}
+
+export interface Analysis {
+  sessionCount: number
+  exposureCount: number
+  profiles: BehaviourProfile[]
+  exposures: BugExposure[]
+  realBugs: RealBug[]
+}

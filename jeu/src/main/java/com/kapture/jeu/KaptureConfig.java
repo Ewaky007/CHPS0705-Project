@@ -31,6 +31,14 @@ public final class KaptureConfig {
         return lire("KAPTURE_JOUEUR", "JOU-001");
     }
 
+    public static int tempsPartieSecondes() {
+        try {
+            return Math.max(1, Integer.parseInt(lire("KAPTURE_TEMPS_PARTIE", "600")));
+        } catch (NumberFormatException e) {
+            return 600;
+        }
+    }
+
     private static String lire(String nom, String valeurParDefaut) {
         String valeur = System.getenv(nom);
         return (valeur == null || valeur.isBlank()) ? valeurParDefaut : valeur.trim();

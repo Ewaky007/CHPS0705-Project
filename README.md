@@ -148,6 +148,7 @@ Toutes les routes commencent par `/api/v1`. Les corps de requête et de réponse
 | GET | `/admin/signalements` | Signalements reçus |
 | GET | `/admin/signalements/{id}` | Un signalement et les événements envoyés avec (coups, échiquier) |
 | GET | `/admin/journal` | Journal horodaté |
+| GET | `/admin/analyse` | Comportements face aux bugs expérimentaux et vrais bugs détectés |
 | POST | `/admin/scenarios/{id}/activer` | Active un bug : `{sessionId, admin}` |
 | POST | `/admin/scenarios/{id}/desactiver` | Désactive un bug : `{sessionId, admin}` |
 | GET | `/sante` | Vérifie que l'API répond |
@@ -168,9 +169,10 @@ curl localhost:8080/api/v1/admin/sessions
   `POST /api/v1/signalements` → table `signalement` (description, catégorie, et dans
   `evenements_avant` les 100 derniers événements dont l'état de l'échiquier) →
   `GET /api/v1/admin/signalements` → page **Signalements** du frontend.
-- **Rattachement d'un signalement** : il est lié au dernier bug activé sur la session avant le
-  signalement, même si ce bug a été désactivé entre-temps. Si aucun bug n'a jamais été activé
-  sur la session, il n'est rattaché à aucun scénario.
+- **Rattachement d'un signalement** : il est lié au bug expérimental actif sur la session au moment
+  du signalement (ou désactivé depuis moins de 10 minutes), sauf si le jeu a envoyé une anomalie plus
+  récente. Sinon il n'est rattaché à aucun scénario et devient un candidat « vrai bug »
+  (voir *Détection des bugs connus et inconnus*).
 - **Événements liés à un bug** : un événement dont les données contiennent `{"bug": "CODE"}`
   est rattaché à ce bug (colonne `EVENEMENT.bug_id`). Le jeu envoie `BUG_APPLIQUE` quand un bug
   prend effet et `BUG_EXPLOITE` quand le joueur profite du coup double.
@@ -182,13 +184,61 @@ curl localhost:8080/api/v1/admin/sessions
   seulement si le jeu est fermé avant que l'API réponde. Le frontend affiche un bandeau et se
   reconnecte seul.
 
+## Détection des bugs connus et inconnus
+
+Le jeu envoie des **signaux** standard (classe `TypesEvenement` du SDK), l'API les **croise** avec les
+signalements des joueurs, et la page **Analyse comportementale** affiche le résultat.
+
+| Événement | Envoyé par | Sens |
+| --- | --- | --- |
+| `BUG_APPLIQUE` | jeu | un bug expérimental vient de prendre effet |
+| `BUG_REMARQUE` | `kapture.bugRemarque(code, …)` | le joueur montre qu'il a vu le bug (ex. il sélectionne une reine invisible) |
+| `BUG_EXPLOITE` | `kapture.bugExploite(code, …)` | le joueur profite du bug (coup double joué, plus de 15 s de réflexion gratuite) |
+| `INVARIANT_VIOLE` | `kapture.signalerAnomalie(regle, …)` | une règle du jeu est violée **sans** bug expérimental pour l'expliquer |
+| `CRASH` | automatique (`kapture.activerCaptureErreurs()`) | erreur Java non gérée dans le jeu |
+
+Règles contrôlées par le jeu d'échecs : `UN_ROI_PAR_CAMP`, `PIECES_EN_PLUS`, `PLUSIEURS_PIECES_PRISES`,
+`TOUR_DOUBLE_NON_PREVU`, `CHRONO_NEGATIF`.
+
+**À la réception d'un signalement**, l'API remplit `SIGNALEMENT.classification` :
+
+| Bug expérimental actif (10 min) | Anomalie du jeu (10 min avant) | Classification |
+| --- | --- | --- |
+| oui | non | `BUG_CONNU` |
+| oui | oui, plus récente que le dernier signal du bug | `VRAI_BUG_CONFIRME` |
+| oui | oui, mais le bug a envoyé un signal après | `BUG_CONNU` |
+| non | oui | `VRAI_BUG_CONFIRME` |
+| non | non | `VRAI_BUG_PROBABLE` |
+
+C'est l'événement le plus récent qui l'emporte (`AnalyseComportementale.rattacher`).
+
+Le joueur ne reçoit jamais cette classification.
+
+**Dans `GET /api/v1/admin/analyse`**, chaque bug activé sur une session reçoit un des six comportements
+(conscient = remarqué, signalé ou exploité au moins 2 fois ; utilisé = au moins une exploitation), et les
+anomalies que personne n'a signalées apparaissent en `VRAI_BUG_NON_SIGNALE`.
+La logique est dans `AnalyseComportementale.java`, testée sans base par `mvn test`
+(`AnalyseComportementaleTest`).
+
+Base existante : appliquer une fois `database/migration_v3_detection.sql`
+(colonne `classification` et deux index sur `EVENEMENT`).
+
+**Tester un vrai bug rapidement** : la fin du temps n'est pas gérée par le jeu, donc le chrono devient
+négatif. Avec `KAPTURE_TEMPS_PARTIE=20 mvn javafx:run`, l'anomalie `CHRONO_NEGATIF` part au bout
+de 20 secondes ; signaler ensuite un problème donne un `VRAI_BUG_CONFIRME`.
+
 ## Limites actuelles
 
 - **Pas d'authentification** : toutes les routes, y compris `/admin`, sont ouvertes
   (`SecurityConfig.java`). Acceptable en local pour le POC, à sécuriser avant toute mise en ligne.
 - Le nom de l'administratrice est fixé dans `frontend/src/api.ts` (`ADMIN_NAME`).
-- La page **Analyse comportementale** affiche encore des pourcentages de démonstration.
 - Le statut d'un signalement (« À qualifier », « En analyse », « Qualifié ») ne peut pas encore
   être modifié depuis l'interface : tous restent « À qualifier ».
 - Les tables `EXPERIENCE`, `RECOMPENSE` et `CLASSEMENT` existent dans le schéma mais ne sont
   pas encore utilisées par l'API.
+- Le rattachement d'un signalement se fait sur les événements (le plus récent l'emporte), pas sur le
+  texte du joueur : si un bug expérimental envoie un signal après une anomalie, un signalement qui
+  décrit l'anomalie sera quand même rattaché au bug expérimental.
+- En 1 contre 1, chaque joueur a sa propre session : l'adversaire qui voit l'effet d'un bug
+  expérimental et le signale est classé « vrai bug probable ».
+- `CHRONO_FIGE` n'a pas de signal « remarqué » : seule l'exploitation (réflexion longue) est mesurée.
