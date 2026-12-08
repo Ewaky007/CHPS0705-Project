@@ -1,4 +1,4 @@
-import type { Activity, BoardPiece, BoardState, Report, ReportDetail, ReportEvent, ReportStatus, Scenario, Session, SessionStatus } from './types'
+import type { Activity, Analysis, BoardPiece, BoardState, Report, ReportDetail, ReportEvent, ReportStatus, Scenario, Session, SessionStatus } from './types'
 
 /**
  * Client de l'API REST Kapture.
@@ -232,6 +232,9 @@ export const adminApi = {
   /** Journal : commandes administrateur, signalements, débuts et fins de session (du plus récent au plus ancien). */
   async getActivities(): Promise<Activity[]> {
     return (await request<ApiActivity[]>('/admin/journal')).map(toActivity)
+  },
+  async getAnalysis(): Promise<Analysis> {
+    return request<Analysis>('/admin/analyse')
   },
   async activateScenario(scenarioId: string, sessionId: string): Promise<void> {
     await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/activer`, { sessionId, admin: ADMIN_NAME })

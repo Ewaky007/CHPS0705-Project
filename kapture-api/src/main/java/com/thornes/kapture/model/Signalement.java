@@ -24,7 +24,6 @@ public class Signalement {
     @Column(name = "session_id", nullable = false, length = 20)
     private String sessionId;
 
-    /** Bug expérimental auquel le signalement est rattaché (null = aucun bug n'avait été activé). */
     @Column(name = "bug_id", length = 20)
     private String bugId;
 
@@ -36,6 +35,9 @@ public class Signalement {
 
     @Column(nullable = false, length = 20)
     private String statut;
+
+    @Column(length = 30)
+    private String classification;
 
     @Column(name = "signale_le", nullable = false)
     private LocalDateTime signaleLe;
@@ -68,6 +70,8 @@ public class Signalement {
     public String getDescription() { return description; }
     public String getStatut() { return statut; }
     public void setStatut(String statut) { this.statut = statut; }
+    public String getClassification() { return classification; }
+    public void setClassification(String classification) { this.classification = classification; }
     public LocalDateTime getSignaleLe() { return signaleLe; }
     public String getEvenementsAvant() { return evenementsAvant; }
 }

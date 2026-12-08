@@ -147,8 +147,6 @@ public class JeuService {
     }
 
     /**
-     * Enregistre un signalement. Il est rattaché au dernier bug activé sur la session avant le
-     * signalement (même s'il a été désactivé entre-temps) ; si aucun bug n'a été activé, bugId reste null.
      */
     @Transactional
     public SdkDto.SignalementCree creerSignalement(SdkDto.NouveauSignalement demande) {
@@ -158,15 +156,22 @@ public class JeuService {
         }
         SessionJeu session = chargerSession(recu.sessionId());
         LocalDateTime date = Outils.depuisMillis(recu.signaleLe());
+        LocalDateTime debutFenetre = date.minus(AnalyseComportementale.FENETRE);
 
-        ActivationBug derniere = null;
+        ActivationBug retenue = null;
         for (ActivationBug activation : activations.findBySessionId(session.getId())) {
-            boolean avantSignalement = !activation.getActiveLe().isAfter(date);
-            if (avantSignalement && (derniere == null || activation.getActiveLe().isAfter(derniere.getActiveLe()))) {
-                derniere = activation;
+            boolean activeAvant = !activation.getActiveLe().isAfter(date);
+            boolean encoreRecente = activation.getDesactiveLe() == null
+                    || !activation.getDesactiveLe().isBefore(debutFenetre);
+            if (activeAvant && encoreRecente
+                    && (retenue == null || activation.getActiveLe().isAfter(retenue.getActiveLe()))) {
+                retenue = activation;
             }
         }
-        String bugId = derniere == null ? null : derniere.getBugId();
+        AnalyseComportementale.Rattachement rattachement = AnalyseComportementale.rattacher(
+                retenue == null ? null : retenue.getBugId(),
+                signauxRecents(session, debutFenetre, date));
+        String bugId = rattachement.bugId();
 
         String historique = historiqueEnJson(demande.evenementsAvant());
 
@@ -179,7 +184,27 @@ public class JeuService {
                 recu.description(),
                 date,
                 historique));
+        signalement.setClassification(rattachement.classification());
+        signalements.save(signalement);
         return new SdkDto.SignalementCree(signalement.getId(), bugId);
+    }
+
+    private List<AnalyseComportementale.Signal> signauxRecents(SessionJeu session, LocalDateTime debut,
+                                                               LocalDateTime fin) {
+        List<String> partieIds = new ArrayList<>();
+        for (Partie partie : parties.findBySessionIdOrderByDebutDesc(session.getId())) {
+            partieIds.add(partie.getId());
+        }
+        List<AnalyseComportementale.Signal> signaux = new ArrayList<>();
+        if (partieIds.isEmpty()) {
+            return signaux;
+        }
+        for (Evenement evenement : evenements.findByPartieIdInAndTypeInAndHorodatageBetween(
+                partieIds, AnalyseComportementale.TYPES_RATTACHEMENT, debut, fin)) {
+            signaux.add(new AnalyseComportementale.Signal(session.getId(), evenement.getType(),
+                    evenement.getBugId(), evenement.getHorodatage(), null));
+        }
+        return signaux;
     }
 
     private String donneesEnJson(Object donnees) {
