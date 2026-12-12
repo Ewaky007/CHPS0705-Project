@@ -94,6 +94,19 @@ http://localhost:5173/inscription. Il vérifie le compte auprès de l'API, puis 
 adversaire. Une partie se joue à deux : lancez le jeu deux fois (deux terminaux, ou deux
 ordinateurs) avec deux comptes différents. Le premier connecté joue les Blancs.
 
+**Plus simple : depuis le site.** Un joueur connecté sur http://localhost:5173 clique
+**Lancer une partie** (onglet **Jouer** de son espace) : l'API ouvre la fenêtre du jeu sur cet
+ordinateur, déjà connectée à son compte, en attente d'un adversaire. Aucun mot de passe à
+retaper : le jeu reçoit un jeton à usage unique valable 2 minutes. Conditions :
+
+- le navigateur, l'API et le jeu sont sur le **même ordinateur** (démonstration locale) ;
+- le SDK est installé (`cd sdk && mvn install`) ;
+- l'API a été lancée depuis `kapture-api` (sinon, indiquer le dossier du jeu avec
+  `KAPTURE_DOSSIER_JEU`). `KAPTURE_LANCEUR_ACTIF=false` désactive le bouton.
+
+La sortie du jeu ainsi lancé est écrite dans `jeu/target/lancement-jeu.log`. L'onglet
+**Classement** de l'espace joueur est prévu mais encore vide.
+
 Pour viser une API sur un autre ordinateur :
 
 ```bash
@@ -214,6 +227,8 @@ Toutes les routes commencent par `/api/v1`. Les corps de requête et de réponse
 | POST | `/admin/scenarios/{id}/activer` | Active un bug : `{sessionId, admin}` |
 | POST | `/admin/scenarios/{id}/desactiver` | Désactive un bug : `{sessionId, admin}` |
 | GET | `/sante` | Vérifie que l'API répond |
+| POST | `/joueur/lancer-jeu` | (joueur connecté, même ordinateur) Lance le jeu déjà connecté |
+| POST | `/auth/jeton-jeu` | (jeu) Échange le jeton de lancement contre l'identité du joueur |
 
 Les erreurs reviennent sous la forme `{"status": 404, "message": "Session inconnue : ..."}`.
 

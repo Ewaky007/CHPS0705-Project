@@ -38,6 +38,45 @@ public final class KaptureAuth {
     }
 
     /**
+     * Connexion automatique d'un jeu lancé depuis le site : échange le jeton à usage unique reçu
+     * au lancement (variable KAPTURE_JETON) contre l'identité du joueur. Appel bloquant.
+     */
+    public static Compte connecterParJeton(String apiUrl, String jeton) throws EchecConnexion {
+        String base = apiUrl.endsWith("/") ? apiUrl.substring(0, apiUrl.length() - 1) : apiUrl;
+        HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(3))
+                .build();
+        try {
+            HttpResponse<String> reponse = client.send(HttpRequest.newBuilder()
+                    .uri(URI.create(base + "/api/v1/auth/jeton-jeu"))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(Map.of("jeton", jeton))))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            if (reponse.statusCode() == 401) {
+                throw new EchecConnexion("Lien de lancement expiré : connectez-vous avec votre mot de passe.");
+            }
+            if (reponse.statusCode() != 200) {
+                throw new EchecConnexion("Le serveur Kapture a refusé la connexion (" + reponse.statusCode() + ").");
+            }
+            JsonNode compte = MAPPER.readTree(reponse.body());
+            String joueurId = compte.path("playerId").asText(null);
+            if (joueurId == null || joueurId.isBlank()) {
+                throw new EchecConnexion("Aucun profil joueur n'est lié à ce compte.");
+            }
+            return new Compte(compte.path("username").asText(""), joueurId);
+        } catch (EchecConnexion e) {
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new EchecConnexion("Connexion interrompue.");
+        } catch (Exception e) {
+            throw new EchecConnexion("Serveur Kapture injoignable (" + base + "). Vérifiez que l'API est démarrée.");
+        }
+    }
+
+    /**
      * Vérifie l'identifiant et le mot de passe auprès de l'API. Appel bloquant (quelques
      * secondes au plus) : à faire hors du fil de l'interface graphique.
      */

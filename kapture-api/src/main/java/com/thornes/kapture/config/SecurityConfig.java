@@ -31,7 +31,7 @@ public class SecurityConfig {
                         .csrfTokenRepository(csrfTokenRepository())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         .ignoringRequestMatchers("/h2-console/**", "/api/v1/sessions/**",
-                                "/api/v1/evenements/lot", "/api/v1/signalements"))
+                                "/api/v1/evenements/lot", "/api/v1/signalements", "/api/v1/auth/jeton-jeu"))
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository()))
@@ -42,9 +42,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(autorisations -> autorisations
                         .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/status", "/api/v1/auth/login",
                                 "/api/v1/auth/register",
-                                "/api/v1/auth/player/register",
+                                "/api/v1/auth/player/register", "/api/v1/auth/jeton-jeu",
                                 "/api/v1/sante", "/h2-console/**").permitAll()
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout").authenticated()
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/joueur/**").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().permitAll());
         return http.build();

@@ -34,6 +34,15 @@ public final class KaptureConfig {
         return base.replaceFirst("^http", "ws") + "/ws/partie";
     }
 
+    /**
+     * Jeton à usage unique donné par l'API quand le joueur lance le jeu depuis le site
+     * (variable KAPTURE_JETON) : le jeu se connecte alors tout seul. Null si lancé à la main.
+     */
+    public static String jetonLancement() {
+        String jeton = System.getenv("KAPTURE_JETON");
+        return (jeton == null || jeton.isBlank()) ? null : jeton.trim();
+    }
+
     /** Adresse de la page de création de compte (variable KAPTURE_WEB_URL, par défaut http://localhost:5173). */
     public static String inscriptionUrl() {
         return lire("KAPTURE_WEB_URL", "http://localhost:5173") + "/inscription";

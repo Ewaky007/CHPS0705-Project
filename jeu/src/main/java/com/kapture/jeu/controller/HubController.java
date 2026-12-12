@@ -33,9 +33,35 @@ public class HubController {
     private KaptureAuth.Compte compte;
     private ReseauClient reseau;
 
+    /** Vrai une fois le jeton de lancement utilisé : il ne sert qu'une fois. */
+    private static boolean jetonUtilise = false;
+
     @FXML
     public void initialize() {
         labelInscription.setText("Pas encore de compte ? Créez-le sur " + KaptureConfig.inscriptionUrl());
+        String jeton = KaptureConfig.jetonLancement();
+        if (jeton != null && !jetonUtilise) {
+            jetonUtilise = true;
+            connexionAutomatique(jeton);
+        }
+    }
+
+    /** Jeu lancé depuis le site : connexion avec le jeton reçu, puis attente directe d'un adversaire. */
+    private void connexionAutomatique(String jeton) {
+        verrouiller(true, "Connexion automatique...");
+        Thread connexion = new Thread(() -> {
+            try {
+                KaptureAuth.Compte connecte = KaptureAuth.connecterParJeton(KaptureConfig.apiUrl(), jeton);
+                Platform.runLater(() -> {
+                    champPseudo.setText(connecte.identifiant());
+                    chercherAdversaire(connecte);
+                });
+            } catch (KaptureAuth.EchecConnexion e) {
+                Platform.runLater(() -> echecConnexion(e.getMessage()));
+            }
+        }, "kapture-connexion-auto");
+        connexion.setDaemon(true);
+        connexion.start();
     }
 
     /**
@@ -134,6 +160,10 @@ public class HubController {
 
     public void transitionVersJeu(String couleurAttribuee, String pseudoAdversaire, String partieId,
                                   ReseauClient reseau) {
+        if (fenetreActuelle == null) {
+            // connexion automatique : la fenêtre n'a pas encore été obtenue par un clic
+            fenetreActuelle = (Stage) boutonJouer.getScene().getWindow();
+        }
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/kapture/jeu/game.fxml"));
             Parent root = loader.load();

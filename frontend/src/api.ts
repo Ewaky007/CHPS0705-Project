@@ -64,6 +64,15 @@ export interface AuthenticatedUser {
   playerId: string | null
 }
 
+/** Actions de l'espace joueur. */
+export const playerApi = {
+  /** Demande à l'API de lancer le jeu sur cet ordinateur, déjà connecté au compte du joueur. */
+  async launchGame(): Promise<string> {
+    const reponse = await request<{ message: string }>('/joueur/lancer-jeu', { method: 'POST', body: '{}' })
+    return reponse.message
+  },
+}
+
 export const authApi = {
   async login(username: string, password: string): Promise<AuthenticatedUser> {
     await request<{ token: string }>('/auth/csrf')
