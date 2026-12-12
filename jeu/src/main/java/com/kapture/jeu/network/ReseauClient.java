@@ -22,7 +22,12 @@ public class ReseauClient implements WebSocket.Listener {
         HttpClient.newHttpClient()
                 .newWebSocketBuilder()
                 .buildAsync(URI.create(adresseServeur), this)
-                .thenAccept(ws -> this.webSocket = ws);
+                .thenAccept(ws -> this.webSocket = ws)
+                .exceptionally(erreur -> {
+                    Platform.runLater(() -> hubControleur.echecConnexion(
+                            "Serveur de parties injoignable (" + adresseServeur + "). Vérifiez que l'API est démarrée."));
+                    return null;
+                });
     }
 
     public void setGameController(GameController gameController) {
@@ -32,6 +37,32 @@ public class ReseauClient implements WebSocket.Listener {
     public void envoyerMessage(String message) {
         if (webSocket != null) {
             webSocket.sendText(message, true);
+        }
+    }
+
+    /** Ferme la connexion au serveur (fin de partie ou fermeture du jeu). */
+    public void fermer() {
+        if (webSocket != null) {
+            webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "fin");
+        }
+    }
+
+    @Override
+    public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+        if (gameController != null) {
+            Platform.runLater(gameController::adversaireParti);
+        } else {
+            Platform.runLater(() -> hubControleur.echecConnexion("Le serveur de parties a fermé la connexion."));
+        }
+        return null;
+    }
+
+    @Override
+    public void onError(WebSocket webSocket, Throwable error) {
+        if (gameController == null) {
+            Platform.runLater(() -> hubControleur.echecConnexion("Connexion au serveur de parties perdue."));
+        } else {
+            Platform.runLater(gameController::adversaireParti);
         }
     }
 
@@ -53,6 +84,8 @@ public class ReseauClient implements WebSocket.Listener {
             }
             final String advFinal = adversaire;
             Platform.runLater(() -> hubControleur.transitionVersJeu(couleur, advFinal, this));
+        } else if (messageRecu.contains("\"OPPONENT_LEFT\"") && gameController != null) {
+            Platform.runLater(gameController::adversaireParti);
         } else if (messageRecu.startsWith("MOVE:") && gameController != null) {
             String[] parts = messageRecu.substring(5).split(",");
             int ligDep = Integer.parseInt(parts[0]);

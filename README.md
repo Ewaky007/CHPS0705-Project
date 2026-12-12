@@ -16,13 +16,19 @@ kapture/
 ```
 
 ```text
- Jeu (JavaFX) ──► SDK ──┐
-                        ├──►  API REST kapture-api  ──►  MySQL
- Frontend (React) ──────┘        /api/v1/...
+ Jeu joueur A ─┐  REST /api/v1 (SDK)       ┌──────────────────┐
+ Jeu joueur B ─┤  WebSocket /ws/partie ───►│  API kapture-api │──► MySQL
+               │                           │  (port 8080)     │
+ Frontend ─────┘  REST /api/v1 (admin)     └──────────────────┘
 ```
 
 Le jeu et le frontend ne se parlent jamais directement et n'accèdent jamais à la base :
-tout passe par l'API.
+tout passe par l'API, qui est l'unique serveur à lancer.
+
+- **REST `/api/v1`** : connexion des comptes, sessions de jeu, événements, signalements,
+  pilotage des bugs et analyse.
+- **WebSocket `/ws/partie`** : mise en relation de deux joueurs et transmission de leurs coups
+  (il remplace l'ancien serveur séparé `ServeurLocal` sur le port 8081).
 
 ## Prérequis
 
@@ -83,10 +89,15 @@ cd sdk && mvn install      # la première fois, et après chaque modification du
 cd ../jeu && mvn javafx:run
 ```
 
-Le jeu se connecte à `http://localhost:8080` avec l'identifiant joueur affiché dans l'espace utilisateur. Pour le changer :
+Le jeu demande l'**identifiant et le mot de passe d'un compte joueur** : celui créé sur
+http://localhost:5173/inscription. Il vérifie le compte auprès de l'API, puis attend un
+adversaire. Une partie se joue à deux : lancez le jeu deux fois (deux terminaux, ou deux
+ordinateurs) avec deux comptes différents. Le premier connecté joue les Blancs.
+
+Pour viser une API sur un autre ordinateur :
 
 ```bash
-KAPTURE_JOUEUR=JOU-002 KAPTURE_API_URL=http://localhost:8080 mvn javafx:run
+KAPTURE_API_URL=http://192.168.1.20:8080 mvn javafx:run
 ```
 
 ### Sans Docker
@@ -128,7 +139,9 @@ KAPTURE_DB_USER=kapture KAPTURE_DB_PASSWORD=kapture mvn spring-boot:run
 
 ## Scénario de démonstration
 
-1. Lancer le jeu : une session « En cours » apparaît dans **Sessions** (l'interface se met à jour toute seule).
+1. Créer deux comptes joueur sur http://localhost:5173/inscription, puis lancer deux fois le jeu
+   et se connecter avec chacun : la partie démarre, et deux sessions « En cours » apparaissent
+   dans **Sessions** (l'interface admin se met à jour toute seule).
 2. Dans **Pilotage expérimental**, choisir « Reines invisibles » et la session, puis **Activer le scénario**.
 3. Dans le jeu, les reines disparaissent en 2 à 3 secondes.
 4. Dans le jeu, cliquer **Signaler** et décrire le problème.
@@ -177,6 +190,18 @@ Toutes les routes commencent par `/api/v1`. Les corps de requête et de réponse
 | GET | `/sante` | Vérifie que l'API répond |
 
 Les erreurs reviennent sous la forme `{"status": 404, "message": "Session inconnue : ..."}`.
+
+**Temps réel : `ws://localhost:8080/ws/partie`** (messages texte)
+
+| Sens | Message | Rôle |
+| --- | --- | --- |
+| jeu → API | `JOIN:pseudo` | Entre dans la file d'attente |
+| API → jeux | `{"action":"GAME_START","couleur":"BLANC","adversaire":"bob"}` | Deux joueurs attendent : la partie commence |
+| jeu → API → adversaire | `MOVE:6,4,4,4,false` | Coup joué (départ, arrivée, trait gardé par le bug « coup double ») |
+| API → jeu | `{"action":"OPPONENT_LEFT"}` | L'adversaire s'est déconnecté |
+
+Chaque coup n'est transmis qu'à l'adversaire de la même partie : plusieurs parties peuvent
+se jouer en même temps.
 
 Essai rapide sans le jeu :
 

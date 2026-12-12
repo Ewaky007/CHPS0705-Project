@@ -76,15 +76,15 @@ public class GameController {
     /**
      * Appelée par le HubController juste après le chargement du FXML.
      */
-    public void configurerPartieReseau(String couleurStr, String monPseudo, String pseudoAdversaire, ReseauClient reseau) {
+    public void configurerPartieReseau(String couleurStr, String monPseudo, String joueurId,
+                                       String pseudoAdversaire, ReseauClient reseau) {
         this.maCouleur = "NOIR".equals(couleurStr) ? PieceColor.NOIR : PieceColor.BLANC;
         this.monPseudo = monPseudo;
         this.pseudoAdversaire = pseudoAdversaire;
         this.reseau = reseau;
 
-        // Démarre la session Kapture avec le pseudo tapé dans le Hub
-        String idJoueur = (monPseudo != null && !monPseudo.isBlank()) ? monPseudo : KaptureConfig.joueurId();
-        kapture.startSession(idJoueur, KaptureConfig.JEU_ID);
+        // Session Kapture ouverte au nom du compte joueur connecté dans le Hub
+        kapture.startSession(joueurId, KaptureConfig.JEU_ID);
 
         majTexteInfo();
         majAffichage();
@@ -271,6 +271,19 @@ public class GameController {
         }
     }
 
+    /** L'adversaire s'est déconnecté : la partie s'arrête (la session sera close en « ABANDON »). */
+    public void adversaireParti() {
+        if (grillePlateau.isDisabled()) {
+            return; // partie déjà terminée
+        }
+        if (chrono != null) {
+            chrono.pause();
+        }
+        grillePlateau.setDisable(true);
+        kapture.trackEvent("ADVERSAIRE_PARTI", Map.of("adversaire", pseudoAdversaire));
+        labelInfo.setText(pseudoAdversaire + " a quitté la partie.\nVous pouvez encore signaler une anomalie.");
+    }
+
     private void verifierFinDePartie() {
         if (plateau.estEchecEtMat(plateau.getJoueurActif())) {
             chrono.pause();
@@ -409,6 +422,9 @@ public class GameController {
     public void fermer() {
         if (chrono != null) {
             chrono.stop();
+        }
+        if (reseau != null) {
+            reseau.fermer();
         }
         if (kapture != null) {
             if (victoire != null) {

@@ -4,8 +4,9 @@ package com.kapture.jeu;
  * Réglages de la liaison entre le jeu et l'API Kapture.
  * Chaque valeur se change par une variable d'environnement, par exemple :
  * <pre>
- * KAPTURE_JOUEUR=JOU-002 mvn javafx:run
+ * KAPTURE_API_URL=http://192.168.1.20:8080 mvn javafx:run
  * </pre>
+ * Le joueur s'identifie avec son compte Kapture dans l'écran de connexion du jeu.
  */
 public final class KaptureConfig {
 
@@ -26,9 +27,16 @@ public final class KaptureConfig {
         return lire("KAPTURE_API_URL", "http://localhost:8080");
     }
 
-    /** Identifiant du bêta-testeur (variable KAPTURE_JOUEUR, par défaut JOU-001). */
-    public static String joueurId() {
-        return lire("KAPTURE_JOUEUR", "JOU-001");
+    /** Adresse du canal des parties à deux joueurs, fourni par l'API : ws://.../ws/partie */
+    public static String partieUrl() {
+        String api = apiUrl();
+        String base = api.endsWith("/") ? api.substring(0, api.length() - 1) : api;
+        return base.replaceFirst("^http", "ws") + "/ws/partie";
+    }
+
+    /** Adresse de la page de création de compte (variable KAPTURE_WEB_URL, par défaut http://localhost:5173). */
+    public static String inscriptionUrl() {
+        return lire("KAPTURE_WEB_URL", "http://localhost:5173") + "/inscription";
     }
 
     public static int tempsPartieSecondes() {

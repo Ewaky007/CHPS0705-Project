@@ -32,7 +32,8 @@ export default function PlayerPage() {
           <div className="player-instructions">
             <h2>Lancer le jeu sur un ordinateur équipé de Java 21</h2>
             <p>Depuis la racine du projet, exécutez :</p>
-            <pre><code>{`cd sdk; mvn install; cd ..\\jeu; $env:KAPTURE_JOUEUR="${user.playerId}"; $env:KAPTURE_API_URL="http://localhost:8080"; mvn javafx:run`}</code></pre>
+            <pre><code>{'cd sdk && mvn install\ncd ../jeu && mvn javafx:run'}</code></pre>
+            <p>Dans le jeu, connectez-vous avec votre identifiant <strong>{user.username}</strong> et votre mot de passe. Une partie se joue à deux : elle démarre dès qu’un second joueur se connecte.</p>
           </div>
         </>
         : <p className="login-notice">Aucun profil joueur n’est lié à ce compte. Il peut se connecter à la plateforme, mais ne peut pas encore lancer une partie.</p>}
