@@ -60,6 +60,11 @@ public class GameController {
     private PieceColor dernierCamp = null;
     private Boolean victoire = null;
 
+    /** Vrai dès que la partie est finie (mat ou départ de l'adversaire). */
+    private boolean terminee = false;
+    /** Fourni par le Hub : ramène le joueur à l'accueil, toujours connecté. */
+    private Runnable retourAccueil;
+
     private static final int SEUIL_CHRONO_FIGE_SEC = 15;
     private boolean coupBonusAccorde = false;
     private int secondesFigees = 0;
@@ -77,14 +82,15 @@ public class GameController {
      * Appelée par le HubController juste après le chargement du FXML.
      */
     public void configurerPartieReseau(String couleurStr, String monPseudo, String joueurId,
-                                       String pseudoAdversaire, ReseauClient reseau) {
+                                       String pseudoAdversaire, String partieId, ReseauClient reseau) {
         this.maCouleur = "NOIR".equals(couleurStr) ? PieceColor.NOIR : PieceColor.BLANC;
         this.monPseudo = monPseudo;
         this.pseudoAdversaire = pseudoAdversaire;
         this.reseau = reseau;
 
         // Session Kapture ouverte au nom du compte joueur connecté dans le Hub
-        kapture.startSession(joueurId, KaptureConfig.JEU_ID);
+        // et reliée à celle de l'adversaire par l'identifiant de partie commun
+        kapture.startSession(joueurId, KaptureConfig.JEU_ID, partieId, maCouleur.name());
 
         majTexteInfo();
         majAffichage();
@@ -271,36 +277,64 @@ public class GameController {
         }
     }
 
+    /** Action à lancer pour revenir à l'accueil en fin de partie (fournie par le Hub). */
+    public void setRetourAccueil(Runnable retourAccueil) {
+        this.retourAccueil = retourAccueil;
+    }
+
     /** L'adversaire s'est déconnecté : la partie s'arrête (la session sera close en « ABANDON »). */
     public void adversaireParti() {
-        if (grillePlateau.isDisabled()) {
-            return; // partie déjà terminée
+        if (terminee) {
+            return;
         }
-        if (chrono != null) {
-            chrono.pause();
-        }
-        grillePlateau.setDisable(true);
         kapture.trackEvent("ADVERSAIRE_PARTI", Map.of("adversaire", pseudoAdversaire));
-        labelInfo.setText(pseudoAdversaire + " a quitté la partie.\nVous pouvez encore signaler une anomalie.");
+        terminerPartie("Partie interrompue", pseudoAdversaire + " a quitté la partie.");
     }
 
     private void verifierFinDePartie() {
         if (plateau.estEchecEtMat(plateau.getJoueurActif())) {
-            chrono.pause();
-
             PieceColor campGagnant = (plateau.getJoueurActif() == PieceColor.BLANC) ? PieceColor.NOIR : PieceColor.BLANC;
             String vainqueur = (campGagnant == PieceColor.BLANC) ? "BLANCS" : "NOIRS";
 
             victoire = (campGagnant == maCouleur);
             kapture.trackEvent("ECHEC_ET_MAT", Map.of("vainqueur", vainqueur));
+            terminerPartie("Échec et Mat !", "Victoire des " + vainqueur + " !");
+        }
+    }
 
-            Alert alert = new Alert(Alert.AlertType.INFORMATION);
-            alert.setTitle("Fin de partie");
-            alert.setHeaderText("Échec et Mat !");
-            alert.setContentText("Victoire des " + vainqueur + " !");
-            alert.showAndWait();
+    /**
+     * Fin de partie : arrête le jeu, propose de signaler une anomalie, puis ramène à l'accueil.
+     * Le signalement éventuel est envoyé avant la clôture de la session Kapture.
+     */
+    private void terminerPartie(String titre, String message) {
+        if (terminee) {
+            return;
+        }
+        terminee = true;
+        if (chrono != null) {
+            chrono.pause();
+        }
+        grillePlateau.setDisable(true);
+        labelInfo.setText(titre + "\n" + message);
 
-            grillePlateau.setDisable(true);
+        ButtonType signaler = new ButtonType("Signaler une anomalie");
+        ButtonType accueil = new ButtonType("Retour à l'accueil");
+        Alert alerte = new Alert(Alert.AlertType.INFORMATION);
+        alerte.setTitle("Fin de partie");
+        alerte.setHeaderText(titre);
+        alerte.setContentText(message);
+        alerte.getButtonTypes().setAll(signaler, accueil);
+        Optional<ButtonType> choix = alerte.showAndWait();
+        if (choix.isPresent() && choix.get() == signaler) {
+            demanderSignalement();
+        }
+        revenirAccueil();
+    }
+
+    private void revenirAccueil() {
+        fermer();
+        if (retourAccueil != null) {
+            retourAccueil.run();
         }
     }
 
@@ -387,7 +421,14 @@ public class GameController {
     @FXML
     public void actionSignaler() {
         chrono.pause();
+        demanderSignalement();
+        if (!terminee) {
+            chrono.play(); // Reprise du jeu
+        }
+    }
 
+    /** Boîte de dialogue de signalement : la description du joueur part vers l'API avec l'état du plateau. */
+    private void demanderSignalement() {
         Dialog<String> boite = new Dialog<>();
         boite.setTitle("Signaler une anomalie");
         boite.setHeaderText("Veuillez décrire le comportement anormal :");
@@ -415,22 +456,29 @@ public class GameController {
                         case REFUSE -> "Signalement refusé par le serveur";
                     })));
         });
-
-        chrono.play();
     }
 
+    /** Termine la session Kapture et la connexion à l'adversaire. Sans effet si déjà appelée. */
     public void fermer() {
         if (chrono != null) {
             chrono.stop();
         }
         if (reseau != null) {
             reseau.fermer();
+            reseau = null;
         }
         if (kapture != null) {
-            if (victoire != null) {
-                kapture.endSession(victoire);
-            }
-            kapture.close();
+            KaptureSDK sdk = kapture;
+            Boolean resultat = victoire;
+            kapture = null;
+            // Envoi des derniers événements et clôture hors du fil graphique (jusqu'à quelques secondes)
+            Thread cloture = new Thread(() -> {
+                if (resultat != null) {
+                    sdk.endSession(resultat);
+                }
+                sdk.close();
+            }, "kapture-cloture");
+            cloture.start();
         }
     }
 }

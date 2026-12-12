@@ -7,4 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface SessionRepository extends JpaRepository<SessionJeu, String> {
 
     List<SessionJeu> findAllByOrderByDebutDesc();
+
+    /** Les sessions des joueurs d'une même partie à deux. */
+    List<SessionJeu> findByMatchId(String matchId);
 }

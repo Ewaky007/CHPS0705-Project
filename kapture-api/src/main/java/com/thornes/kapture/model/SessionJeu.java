@@ -26,6 +26,14 @@ public class SessionJeu {
 
     private LocalDateTime fin;
 
+    /** Partie à deux joueurs : même valeur pour les sessions des deux adversaires (null si partie solo). */
+    @Column(name = "match_id", length = 20)
+    private String matchId;
+
+    /** Couleur jouée dans cette session : BLANC ou NOIR (null si inconnue). */
+    @Column(length = 10)
+    private String couleur;
+
     protected SessionJeu() {
     }
 
@@ -42,4 +50,8 @@ public class SessionJeu {
     public LocalDateTime getDebut() { return debut; }
     public LocalDateTime getFin() { return fin; }
     public void setFin(LocalDateTime fin) { this.fin = fin; }
+    public String getMatchId() { return matchId; }
+    public void setMatchId(String matchId) { this.matchId = matchId; }
+    public String getCouleur() { return couleur; }
+    public void setCouleur(String couleur) { this.couleur = couleur; }
 }

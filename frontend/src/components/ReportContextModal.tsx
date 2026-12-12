@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { adminApi } from '../api'
-import type { BoardState, ReportDetail } from '../types'
+import { adminApi, colorName, QUALIFICATIONS } from '../api'
+import type { BoardState, QualificationCode, Report, ReportDetail, ReportStatus } from '../types'
 
 const SYMBOLS: Record<string, Record<string, string>> = {
   BLANC: { ROI: '♔', REINE: '♕', TOUR: '♖', FOU: '♗', CAVALIER: '♘', PION: '♙' },
@@ -20,8 +20,64 @@ function MiniBoard({ board }: { board: BoardState }) {
 
 const formatDelay = (seconds: number) => `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`
 
-/** Fenêtre « Voir le contexte » : tout ce que le jeu a envoyé avec le signalement. */
-export function ReportContextModal({ reportId, onClose }: { reportId: string; onClose: () => void }) {
+const VERDICT_TITLES: Record<string, string> = {
+  AUTO_DENONCIATION: 'Auto-dénonciation',
+  DENONCIATION: 'Dénonciation de l’adversaire',
+  EXPLOITATION_MUTUELLE: 'Les deux joueurs ont exploité un bug',
+  AUCUNE_EXPLOITATION: 'Aucune exploitation détectée',
+}
+const VERDICT_TONES: Record<string, string> = {
+  AUTO_DENONCIATION: 'green', DENONCIATION: 'orange', EXPLOITATION_MUTUELLE: 'purple', AUCUNE_EXPLOITATION: 'neutral',
+}
+const STATUSES: ReportStatus[] = ['À qualifier', 'En analyse', 'Qualifié']
+
+/** Formulaire de classement d'un signalement par l'administrateur. */
+function QualificationForm({ report, onSaved }: { report: Report; onSaved: (report: Report) => void }) {
+  const [status, setStatus] = useState<ReportStatus>(report.status === 'À qualifier' ? 'En analyse' : report.status)
+  const [qualification, setQualification] = useState<QualificationCode | ''>(report.qualification ?? '')
+  const [note, setNote] = useState(report.note)
+  const [message, setMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const save = async () => {
+    setSaving(true)
+    setMessage('')
+    try {
+      const saved = await adminApi.qualifyReport(report.id, status, qualification || null, note)
+      setMessage('Classement enregistré.')
+      onSaved(saved)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Enregistrement impossible.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <section className="qualify-panel">
+    <h3>Classer ce signalement</h3>
+    {report.qualifiedBy && <p className="empty-note">Dernier classement par {report.qualifiedBy}, {report.qualifiedAt}.</p>}
+    <div className="qualify-grid">
+      <label className="field-label" htmlFor="qualify-status">Statut</label>
+      <select id="qualify-status" className="large-select" value={status} onChange={(e) => setStatus(e.target.value as ReportStatus)}>
+        {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+      </select>
+      <label className="field-label" htmlFor="qualify-type">Qualification</label>
+      <select id="qualify-type" className="large-select" value={qualification} onChange={(e) => setQualification(e.target.value as QualificationCode | '')}>
+        <option value="">— Pas encore qualifié —</option>
+        {(Object.keys(QUALIFICATIONS) as QualificationCode[]).map((code) => <option key={code} value={code}>{QUALIFICATIONS[code]}</option>)}
+      </select>
+      <label className="field-label" htmlFor="qualify-note">Note (facultative)</label>
+      <textarea id="qualify-note" className="qualify-note" rows={3} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="Ex. : triche confirmée, le joueur a rejoué deux fois au coup 12." />
+    </div>
+    <div className="control-actions">
+      <button className="button primary" onClick={() => void save()} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer le classement'}</button>
+      {message && <span className="empty-note">{message}</span>}
+    </div>
+  </section>
+}
+
+/** Fenêtre « Voir le contexte » : les deux joueurs, le journal complet de la partie et le classement. */
+export function ReportContextModal({ reportId, onClose, onChanged }: { reportId: string; onClose: () => void; onChanged?: () => void }) {
   const [detail, setDetail] = useState<ReportDetail | null>(null)
   const [error, setError] = useState('')
 
@@ -36,7 +92,10 @@ export function ReportContextModal({ reportId, onClose }: { reportId: string; on
   }, [onClose])
 
   const report = detail?.report
-  // Les événements affichés sont ceux qui précèdent le signalement, du plus récent au plus ancien.
+  const reporter = detail?.players.find((p) => p.reporter)
+  const opponent = detail?.players.find((p) => !p.reporter)
+  const who = (player: string, color: string | null) => `${player} (${colorName(color)})`
+  // Événements envoyés par le joueur qui signale, du plus récent au plus ancien
   const events = detail ? [...detail.events].reverse().slice(0, 25) : []
 
   return <div className="modal-backdrop" onClick={onClose}>
@@ -48,25 +107,54 @@ export function ReportContextModal({ reportId, onClose }: { reportId: string; on
       {report && detail && <>
         <h2>{report.title}</h2>
         <p className="report-description">{report.excerpt}</p>
+
+        <div className="players-row">
+          <div className="player-chip reporter"><small>SIGNALÉ PAR</small><b>{reporter ? who(reporter.player, reporter.color) : report.player}</b></div>
+          <div className="player-chip"><small>ADVERSAIRE</small><b>{opponent ? who(opponent.player, opponent.color) : 'Aucun (partie solo ou ancienne session)'}</b></div>
+        </div>
+
+        {detail.verdict && <div className={`verdict-box ${VERDICT_TONES[detail.verdict.code] ?? 'neutral'}`}>
+          <b>{VERDICT_TITLES[detail.verdict.code] ?? detail.verdict.code}</b>
+          <p>{detail.verdict.explanation}</p>
+        </div>}
+
         <div className="modal-summary">
-          <span>Joueur</span><b>{report.player}</b>
           <span>Session</span><b>{report.sessionId}</b>
           <span>Scénario rattaché</span><b>{report.scenario}</b>
           <span>Catégorie</span><b>{report.category}</b>
           <span>Reçu</span><b>{report.createdAt}</b>
           <span>Délai depuis l’activation</span><b>{report.delaySeconds === null ? '—' : formatDelay(report.delaySeconds)}</b>
         </div>
+
+        <section>
+          <h3>Journal complet de la partie ({detail.moves.length} coups)</h3>
+          {detail.moves.length === 0 && <p className="empty-note">Aucun coup enregistré pour cette partie.</p>}
+          {detail.moves.length > 0 && <div className="table-wrap moves-table"><table><thead><tr><th>N°</th><th>Heure</th><th>Joueur</th><th>Coup</th><th>Remarque</th></tr></thead><tbody>
+            {detail.moves.map((m) => <tr key={m.number} className={m.extra ? 'move-extra' : m.afterReport ? 'move-after' : ''}>
+              <td>{m.number}</td><td>{m.time}</td><td><b>{m.player}</b><small>{colorName(m.color)}{reporter && m.player === reporter.player ? ' · signale' : ''}</small></td><td>{m.label}</td>
+              <td>{m.extra ? <span className="badge orange">Coup en trop</span> : m.afterReport ? <span className="badge neutral">Après le signalement</span> : ''}</td>
+            </tr>)}
+          </tbody></table></div>}
+        </section>
+
+        {detail.gameEvents.length > 0 && <section>
+          <h3>Événements liés aux bugs</h3>
+          <ol className="event-list">{detail.gameEvents.map((e, index) => <li key={index}><time>{e.time}</time><span><b>{who(e.player, e.color)}</b> — {e.label}</span></li>)}</ol>
+        </section>}
+
         <div className="context-grid">
           <section>
-            <h3>Échiquier au moment du signalement</h3>
+            <h3>Échiquier vu par {report.player}</h3>
             {detail.board ? <><MiniBoard board={detail.board} /><p className="empty-note">Trait aux {detail.board.activePlayer === 'NOIR' ? 'Noirs' : 'Blancs'} · {detail.board.moves.length} coups joués</p></> : <p className="empty-note">Le jeu n’a pas envoyé l’état de l’échiquier.</p>}
           </section>
           <section>
-            <h3>Derniers événements ({detail.events.length})</h3>
+            <h3>Derniers événements de {report.player} ({detail.events.length})</h3>
             {events.length === 0 && <p className="empty-note">Aucun événement transmis avec ce signalement.</p>}
             <ol className="event-list">{events.map((event, index) => <li key={index}><time>{event.time}</time><span>{event.label}</span></li>)}</ol>
           </section>
         </div>
+
+        <QualificationForm report={report} onSaved={(saved) => { setDetail({ ...detail, report: saved }); onChanged?.() }} />
       </>}
     </div>
   </div>

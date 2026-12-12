@@ -1,4 +1,4 @@
-import type { Activity, Analysis, BoardPiece, BoardState, Report, ReportDetail, ReportEvent, ReportStatus, Scenario, Session, SessionStatus } from './types'
+import type { QualificationCode, ReportGameEvent, ReportMove, ReportPlayer, ReportVerdict, Activity, Analysis, BoardPiece, BoardState, Report, ReportDetail, ReportEvent, ReportStatus, Scenario, Session, SessionStatus } from './types'
 
 /**
  * Client de l'API REST Kapture.
@@ -35,7 +35,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/me')) {
       window.dispatchEvent(new Event('kapture:unauthorized'))
     }
-    let message = response.status >= 500 ? UNREACHABLE : `Erreur ${response.status}`
+    // 502/503/504 : le relais de Vite n'atteint pas l'API ; 500 : l'API a planté sur cette requête
+    let message = [502, 503, 504].includes(response.status) ? UNREACHABLE
+      : response.status >= 500 ? `Erreur interne de l’API (${response.status}) : consultez le terminal de l’API.`
+      : `Erreur ${response.status}`
     try {
       const body: unknown = await response.json()
       if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
@@ -124,12 +127,38 @@ interface ApiReport {
   status: string
   createdAt: number
   delaySeconds: number | null
+  color: string | null
+  opponent: string | null
+  classification: string | null
+  qualification: string | null
+  note: string | null
+  qualifiedBy: string | null
+  qualifiedAt: number | null
 }
 
 interface ApiReportDetail {
   report: ApiReport
   events: { type: string; timestamp: number | null; data: unknown }[]
+  players?: ReportPlayer[]
+  moves?: { number: number; timestamp: number; player: string; color: string | null; piece: string | null; from: unknown; to: unknown; extra: boolean; afterReport: boolean }[]
+  gameEvents?: { timestamp: number; player: string; color: string | null; type: string; data: unknown }[]
+  verdict?: ReportVerdict | null
 }
+
+/** Libellés des qualifications qu'un administrateur peut donner à un signalement. */
+export const QUALIFICATIONS: Record<QualificationCode, string> = {
+  BUG_EXPERIMENTAL: 'Bug expérimental reconnu',
+  BUG_REEL: 'Vrai bug du jeu',
+  TRICHE: 'Triche / exploitation volontaire',
+  FAUX_SIGNALEMENT: 'Pas une anomalie',
+  DOUBLON: 'Doublon',
+}
+
+/** Statut affiché → code attendu par l'API. */
+export const STATUS_CODES: Record<ReportStatus, string> = { 'À qualifier': 'A_QUALIFIER', 'En analyse': 'EN_ANALYSE', 'Qualifié': 'QUALIFIE' }
+
+/** « BLANC » → « Blancs », « NOIR » → « Noirs » */
+export const colorName = (color: string | null | undefined) => color === 'NOIR' ? 'Noirs' : color === 'BLANC' ? 'Blancs' : 'couleur inconnue'
 
 interface ApiActivity {
   timestamp: number
@@ -205,6 +234,13 @@ function toReport(r: ApiReport): Report {
     createdAt: formatRelative(r.createdAt),
     createdAtMs: r.createdAt,
     delaySeconds: r.delaySeconds,
+    color: r.color ?? null,
+    opponent: r.opponent ?? null,
+    classification: r.classification ?? null,
+    qualification: r.qualification && r.qualification in QUALIFICATIONS ? r.qualification as QualificationCode : null,
+    note: r.note ?? '',
+    qualifiedBy: r.qualifiedBy ?? null,
+    qualifiedAt: r.qualifiedAt ? formatDateTime(r.qualifiedAt) : null,
   }
 }
 
@@ -237,6 +273,10 @@ function describeEvent(type: string, data: unknown): string {
     case 'ECHEC_ET_MAT': return `Échec et mat : victoire des ${String(d.vainqueur ?? '?').toLowerCase()}`
     case 'PARTIE_GAGNEE': return 'Partie gagnée'
     case 'PARTIE_PERDUE': return 'Partie perdue'
+    case 'BUG_REMARQUE': return `Le joueur a remarqué le bug : ${BUG_NAMES[String(d.bug)] ?? String(d.bug)}`
+    case 'INVARIANT_VIOLE': return `Règle du jeu violée : ${String(d.regle ?? d.rule ?? '?')}`
+    case 'ADVERSAIRE_PARTI': return 'L’adversaire a quitté la partie'
+    case 'CRASH': return 'Erreur du jeu'
     default: return type
   }
 }
@@ -259,7 +299,20 @@ function toReportDetail(d: ApiReportDetail): ReportDetail {
     const date = e.timestamp === null ? null : new Date(e.timestamp)
     return { type: e.type, label: describeEvent(e.type, e.data), time: date ? `${clock(date)}:${two(date.getSeconds())}` : '', data: e.data }
   })
-  return { report: toReport(d.report), events, board: extractBoard(d.events) }
+  const time = (ms: number) => { const date = new Date(ms); return `${clock(date)}:${two(date.getSeconds())}` }
+  const moves: ReportMove[] = (d.moves ?? []).map((m) => ({
+    number: m.number,
+    time: time(m.timestamp),
+    player: m.player,
+    color: m.color,
+    label: `${PIECE_NAMES[String(m.piece)] ?? m.piece ?? '?'} ${square(m.from)} → ${square(m.to)}`,
+    extra: m.extra,
+    afterReport: m.afterReport,
+  }))
+  const gameEvents: ReportGameEvent[] = (d.gameEvents ?? []).map((e) => ({
+    time: time(e.timestamp), player: e.player, color: e.color, type: e.type, label: describeEvent(e.type, e.data),
+  }))
+  return { report: toReport(d.report), events, board: extractBoard(d.events), players: d.players ?? [], moves, gameEvents, verdict: d.verdict ?? null }
 }
 
 function toActivity(a: ApiActivity): Activity {
@@ -284,6 +337,14 @@ export const adminApi = {
     return toReportDetail(await request<ApiReportDetail>(`/admin/signalements/${encodeURIComponent(id)}`))
   },
   /** Journal : commandes administrateur, signalements, débuts et fins de session (du plus récent au plus ancien). */
+  /** Classe un signalement : statut, qualification et note de l'administrateur. */
+  async qualifyReport(id: string, status: ReportStatus, qualification: QualificationCode | null, note: string): Promise<Report> {
+    const saved = await request<ApiReport>(`/admin/signalements/${encodeURIComponent(id)}/qualification`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: STATUS_CODES[status], qualification, note }),
+    })
+    return toReport(saved)
+  },
   async getActivities(): Promise<Activity[]> {
     return (await request<ApiActivity[]>('/admin/journal')).map(toActivity)
   },

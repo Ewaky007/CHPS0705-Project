@@ -69,8 +69,14 @@ public class JeuService {
             throw ApiException.introuvable("Jeu inconnu : " + demande.jeuId());
         }
         LocalDateTime maintenant = LocalDateTime.now();
-        SessionJeu session = sessions.save(
-                new SessionJeu(Outils.nouvelId("SES"), demande.joueurId(), demande.jeuId(), maintenant));
+        SessionJeu nouvelle = new SessionJeu(Outils.nouvelId("SES"), demande.joueurId(), demande.jeuId(), maintenant);
+        if (!Outils.vide(demande.matchId())) {
+            nouvelle.setMatchId(Outils.tronquer(demande.matchId().trim(), 20));
+        }
+        if ("BLANC".equals(demande.couleur()) || "NOIR".equals(demande.couleur())) {
+            nouvelle.setCouleur(demande.couleur());
+        }
+        SessionJeu session = sessions.save(nouvelle);
         Partie partie = parties.save(new Partie(Outils.nouvelId("PAR"), session.getId(), maintenant));
         return new SdkDto.SessionCreee(session.getId(), partie.getId());
     }

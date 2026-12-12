@@ -12,6 +12,9 @@ import com.thornes.kapture.repository.BugRepository;
 import com.thornes.kapture.repository.EvenementRepository;
 import com.thornes.kapture.repository.JeuRepository;
 import com.thornes.kapture.repository.JoueurRepository;
+import com.thornes.kapture.repository.PartieRepository;
+import com.thornes.kapture.model.Evenement;
+import com.thornes.kapture.model.Partie;
 import com.thornes.kapture.repository.SessionRepository;
 import com.thornes.kapture.repository.SignalementRepository;
 import java.time.Duration;
@@ -33,6 +36,13 @@ public class AdminService {
 
     private static final int TAILLE_MAX_JOURNAL = 200;
 
+    /** Statuts de traitement d'un signalement. */
+    public static final Set<String> STATUTS = Set.of(
+            Signalement.STATUT_A_QUALIFIER, Signalement.STATUT_EN_ANALYSE, Signalement.STATUT_QUALIFIE);
+    /** Qualifications qu'un administrateur peut donner à un signalement. */
+    public static final Set<String> QUALIFICATIONS = Set.of(
+            "BUG_EXPERIMENTAL", "BUG_REEL", "TRICHE", "FAUX_SIGNALEMENT", "DOUBLON");
+
     private final JoueurRepository joueurs;
     private final JeuRepository jeux;
     private final BugRepository bugs;
@@ -40,12 +50,14 @@ public class AdminService {
     private final EvenementRepository evenements;
     private final SignalementRepository signalements;
     private final ActivationBugRepository activations;
+    private final PartieRepository parties;
     private final ObjectMapper json;
 
     public AdminService(JoueurRepository joueurs, JeuRepository jeux, BugRepository bugs,
                         SessionRepository sessions, EvenementRepository evenements,
                         SignalementRepository signalements, ActivationBugRepository activations,
-                        ObjectMapper json) {
+                        PartieRepository parties, ObjectMapper json) {
+        this.parties = parties;
         this.joueurs = joueurs;
         this.jeux = jeux;
         this.bugs = bugs;
@@ -139,11 +151,38 @@ public class AdminService {
         Map<String, String> nomParBug = nomsParBug();
         List<ActivationBug> toutesActivations = activations.findAll();
 
+        List<SessionJeu> toutesSessions = sessions.findAll();
+
         List<AdminDto.Report> resultat = new ArrayList<>();
         for (Signalement signalement : signalements.findAllByOrderBySignaleLeDesc()) {
-            resultat.add(versReport(signalement, pseudoParJoueur, nomParBug, toutesActivations));
+            resultat.add(versReport(signalement, pseudoParJoueur, nomParBug, toutesActivations, toutesSessions));
         }
         return resultat;
+    }
+
+    /**
+     * Classe un signalement : statut de traitement, qualification et note de l'administrateur.
+     * L'action apparaît dans le journal d'activité.
+     */
+    @Transactional
+    public AdminDto.Report qualifier(String id, AdminDto.Qualification demande, String administrateur) {
+        Signalement signalement = signalements.findById(id)
+                .orElseThrow(() -> ApiException.introuvable("Signalement inconnu : " + id));
+        if (demande == null || !STATUTS.contains(demande.status())) {
+            throw ApiException.invalide("Statut inconnu : choisir parmi " + STATUTS);
+        }
+        String qualification = Outils.vide(demande.qualification()) ? null : demande.qualification();
+        if (qualification != null && !QUALIFICATIONS.contains(qualification)) {
+            throw ApiException.invalide("Qualification inconnue : choisir parmi " + QUALIFICATIONS);
+        }
+        if (Signalement.STATUT_QUALIFIE.equals(demande.status()) && qualification == null) {
+            throw ApiException.invalide("Choisissez une qualification avant de marquer le signalement « Qualifié ».");
+        }
+        String note = Outils.vide(demande.note()) ? null : Outils.tronquer(demande.note().trim(), 2000);
+        signalement.qualifier(demande.status(), qualification, note,
+                Outils.tronquer(administrateur, 100), LocalDateTime.now());
+        signalements.save(signalement);
+        return versReport(signalement, pseudosParJoueur(), nomsParBug(), activations.findAll(), sessions.findAll());
     }
 
     /** Un signalement avec l'historique des événements envoyé par le jeu (coups, état du plateau...). */
@@ -151,12 +190,107 @@ public class AdminService {
     public AdminDto.ReportDetail signalement(String id) {
         Signalement signalement = signalements.findById(id)
                 .orElseThrow(() -> ApiException.introuvable("Signalement inconnu : " + id));
-        AdminDto.Report resume = versReport(signalement, pseudosParJoueur(), nomsParBug(), activations.findAll());
-        return new AdminDto.ReportDetail(resume, lireHistorique(signalement.getEvenementsAvant()));
+        Map<String, String> pseudoParJoueur = pseudosParJoueur();
+        List<SessionJeu> toutesSessions = sessions.findAll();
+        AdminDto.Report resume = versReport(signalement, pseudoParJoueur, nomsParBug(), activations.findAll(),
+                toutesSessions);
+
+        // Les joueurs de la partie : celui qui signale et, en partie à deux, son adversaire
+        SessionJeu sessionSignaleur = sessions.findById(signalement.getSessionId()).orElse(null);
+        List<SessionJeu> sessionsPartie = new ArrayList<>();
+        if (sessionSignaleur != null) {
+            sessionsPartie.add(sessionSignaleur);
+            SessionJeu adversaire = adversaire(sessionSignaleur, toutesSessions);
+            if (adversaire != null) {
+                sessionsPartie.add(adversaire);
+            }
+        }
+        List<RapportPartie.Participant> participants = new ArrayList<>();
+        List<AdminDto.Participant> joueursPartie = new ArrayList<>();
+        for (SessionJeu s : sessionsPartie) {
+            String pseudo = pseudoParJoueur.getOrDefault(s.getJoueurId(), s.getJoueurId());
+            participants.add(new RapportPartie.Participant(s.getId(), pseudo, s.getCouleur()));
+            joueursPartie.add(new AdminDto.Participant(s.getId(), pseudo, s.getCouleur(),
+                    s.getId().equals(signalement.getSessionId())));
+        }
+
+        RapportPartie.Resultat partie = RapportPartie.analyser(signalement.getSessionId(), participants,
+                faitsDesSessions(sessionsPartie), signalement.getSignaleLe());
+
+        List<AdminDto.Move> coups = new ArrayList<>();
+        for (RapportPartie.Coup c : partie.coups()) {
+            coups.add(new AdminDto.Move(c.numero(), Outils.versMillis(c.quand()), c.joueur(), c.couleur(),
+                    c.piece(), c.de(), c.vers(), c.supplementaire(), c.apresSignalement()));
+        }
+        List<AdminDto.GameEvent> evenementsPartie = new ArrayList<>();
+        for (RapportPartie.EvenementJoueur e : partie.evenements()) {
+            evenementsPartie.add(new AdminDto.GameEvent(Outils.versMillis(e.quand()), e.joueur(), e.couleur(),
+                    e.type(), e.donnees()));
+        }
+        List<AdminDto.Exploit> exploits = new ArrayList<>();
+        for (RapportPartie.Exploitation e : partie.exploitations()) {
+            exploits.add(new AdminDto.Exploit(e.joueur(), e.fois(), new ArrayList<>(e.bugs())));
+        }
+        return new AdminDto.ReportDetail(resume, lireHistorique(signalement.getEvenementsAvant()), joueursPartie,
+                coups, evenementsPartie, new AdminDto.Verdict(partie.verdict(), partie.explication(), exploits));
+    }
+
+    /** L'autre session de la même partie à deux joueurs (null en partie solo). */
+    private static SessionJeu adversaire(SessionJeu session, List<SessionJeu> toutesSessions) {
+        if (session == null || session.getMatchId() == null) {
+            return null;
+        }
+        for (SessionJeu autre : toutesSessions) {
+            if (session.getMatchId().equals(autre.getMatchId()) && !autre.getId().equals(session.getId())) {
+                return autre;
+            }
+        }
+        return null;
+    }
+
+    /** Coups et événements liés aux bugs des sessions données, avec leurs données JSON relues. */
+    private List<RapportPartie.Fait> faitsDesSessions(List<SessionJeu> sessionsPartie) {
+        Map<String, String> sessionParPartie = new HashMap<>();
+        for (SessionJeu s : sessionsPartie) {
+            for (Partie p : parties.findBySessionIdOrderByDebutDesc(s.getId())) {
+                sessionParPartie.put(p.getId(), s.getId());
+            }
+        }
+        List<RapportPartie.Fait> faits = new ArrayList<>();
+        if (sessionParPartie.isEmpty()) {
+            return faits;
+        }
+        Set<String> types = new LinkedHashSet<>(RapportPartie.TYPES_A_MONTRER);
+        types.add(RapportPartie.COUP);
+        for (Evenement e : evenements.findByPartieIdInAndTypeIn(sessionParPartie.keySet(), types)) {
+            faits.add(new RapportPartie.Fait(sessionParPartie.get(e.getPartieId()), e.getType(),
+                    e.getHorodatage(), lireObjet(e.getEtatJeu())));
+        }
+        return faits;
+    }
+
+    private Map<?, ?> lireObjet(String texte) {
+        if (Outils.vide(texte)) {
+            return null;
+        }
+        try {
+            return json.readValue(texte, Map.class);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private AdminDto.Report versReport(Signalement signalement, Map<String, String> pseudoParJoueur,
-                                       Map<String, String> nomParBug, List<ActivationBug> toutesActivations) {
+                                       Map<String, String> nomParBug, List<ActivationBug> toutesActivations,
+                                       List<SessionJeu> toutesSessions) {
+        SessionJeu session = null;
+        for (SessionJeu s : toutesSessions) {
+            if (s.getId().equals(signalement.getSessionId())) {
+                session = s;
+                break;
+            }
+        }
+        SessionJeu autre = adversaire(session, toutesSessions);
         return new AdminDto.Report(
                 signalement.getId(),
                 signalement.getSessionId(),
@@ -166,7 +300,14 @@ public class AdminService {
                 signalement.getDescription(),
                 signalement.getStatut(),
                 Outils.versMillis(signalement.getSignaleLe()),
-                delaiAvantSignalement(signalement, toutesActivations));
+                delaiAvantSignalement(signalement, toutesActivations),
+                session == null ? null : session.getCouleur(),
+                autre == null ? null : pseudoParJoueur.getOrDefault(autre.getJoueurId(), autre.getJoueurId()),
+                signalement.getClassification(),
+                signalement.getQualification(),
+                signalement.getNoteAdmin(),
+                signalement.getQualifiePar(),
+                Outils.versMillisOuNull(signalement.getQualifieLe()));
     }
 
     /** Relit la colonne evenements_avant (JSON) ; renvoie une liste vide si elle est absente ou illisible. */
@@ -215,6 +356,13 @@ public class AdminService {
                     "Signalement reçu",
                     signalement.getId() + " · " + Outils.tronquer(texteOuVide(signalement.getDescription()), 60),
                     "orange", null));
+            if (signalement.getQualifieLe() != null) {
+                entrees.add(new AdminDto.Activity(Outils.versMillis(signalement.getQualifieLe()),
+                        "Signalement classé",
+                        signalement.getId() + " · " + signalement.getStatut()
+                                + (signalement.getQualification() == null ? "" : " · " + signalement.getQualification()),
+                        "green", signalement.getQualifiePar()));
+            }
         }
         for (SessionJeu session : sessions.findAll()) {
             String detail = session.getId() + " · "

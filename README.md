@@ -126,6 +126,15 @@ base (`--database=NOM_BASE_EXISTANTE`). Elle crée `users` et copie les comptes 
 joueur existants sans créer une autre base ni supprimer les anciennes tables.
 Exécuter enfin `database/migration_v4.sql` sur cette même base pour rendre facultatives les
 informations personnelles des profils joueur générés pour les nouveaux comptes.
+Sans cette étape, la création d'un compte sur `/inscription` échoue (`Column 'age' cannot be null`).
+`database/migration_v5.sql` ajoute les colonnes des parties à deux joueurs et du classement des
+signalements ; l'API les crée aussi seule au démarrage.
+
+Avec la base Docker, un script s'applique ainsi :
+
+```bash
+docker exec -i kapture_db mysql -uroot -pkapture kapture < database/migration_v4.sql
+```
 
 Au démarrage, l'API ajoute ensuite le jeu `ECHECS`, les joueurs de test et les bugs
 expérimentaux s'ils manquent, sans modifier les lignes existantes.
@@ -146,8 +155,17 @@ KAPTURE_DB_USER=kapture KAPTURE_DB_PASSWORD=kapture mvn spring-boot:run
 3. Dans le jeu, les reines disparaissent en 2 à 3 secondes.
 4. Dans le jeu, cliquer **Signaler** et décrire le problème.
 5. Le signalement apparaît dans **Signalements** (en 4 secondes au plus), rattaché au scénario.
-   **Voir le contexte** affiche la description complète, l'échiquier au moment du signalement
-   et les derniers coups. **Synthèse** et **Journal** se mettent à jour.
+   **Voir le contexte et classer** affiche :
+   - qui signale et qui est l'adversaire, avec leurs couleurs ;
+   - le verdict : le joueur **se dénonce** (il a lui-même exploité le bug), **dénonce son
+     adversaire**, les deux ont exploité un bug, ou aucune exploitation n'est détectée ;
+   - le **journal complet des coups des deux joueurs** (les coups joués en trop sont surlignés),
+     y compris quand aucun bug n'était activé ;
+   - l'échiquier et les derniers événements vus par le joueur qui signale ;
+   - le formulaire de **classement** : statut, qualification (bug expérimental, vrai bug,
+     triche, pas une anomalie, doublon) et note. Le classement apparaît dans le **Journal**.
+6. En fin de partie (mat ou départ de l'adversaire), le jeu propose de signaler une anomalie
+   puis revient à l'accueil, toujours connecté : **REJOUER** relance la recherche d'un adversaire.
 
 Bugs que le jeu sait appliquer :
 
@@ -182,7 +200,8 @@ Toutes les routes commencent par `/api/v1`. Les corps de requête et de réponse
 | GET | `/admin/scenarios` | Bugs expérimentaux et leurs compteurs |
 | GET | `/admin/sessions` | Sessions, du plus récent au plus ancien |
 | GET | `/admin/signalements` | Signalements reçus |
-| GET | `/admin/signalements/{id}` | Un signalement et les événements envoyés avec (coups, échiquier) |
+| GET | `/admin/signalements/{id}` | Un signalement, les deux joueurs, le journal complet des coups et le verdict |
+| PUT | `/admin/signalements/{id}/qualification` | Classe un signalement : `{status, qualification, note}` |
 | GET | `/admin/journal` | Journal horodaté |
 | GET | `/admin/analyse` | Comportements face aux bugs expérimentaux et vrais bugs détectés |
 | POST | `/admin/scenarios/{id}/activer` | Active un bug : `{sessionId, admin}` |
@@ -196,7 +215,7 @@ Les erreurs reviennent sous la forme `{"status": 404, "message": "Session inconn
 | Sens | Message | Rôle |
 | --- | --- | --- |
 | jeu → API | `JOIN:pseudo` | Entre dans la file d'attente |
-| API → jeux | `{"action":"GAME_START","couleur":"BLANC","adversaire":"bob"}` | Deux joueurs attendent : la partie commence |
+| API → jeux | `{"action":"GAME_START","couleur":"BLANC","adversaire":"bob","partie":"MAT-…"}` | Deux joueurs attendent : la partie commence. `partie` relie les deux sessions dans l'API |
 | jeu → API → adversaire | `MOVE:6,4,4,4,false` | Coup joué (départ, arrivée, trait gardé par le bug « coup double ») |
 | API → jeu | `{"action":"OPPONENT_LEFT"}` | L'adversaire s'est déconnecté |
 

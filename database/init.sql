@@ -69,9 +69,12 @@ CREATE TABLE IF NOT EXISTS SESSION (
     experience_id VARCHAR(20),
     debut TIMESTAMP NOT NULL,
     fin TIMESTAMP NULL,
+    match_id VARCHAR(20) NULL,   -- commun aux deux sessions d'une partie à deux joueurs
+    couleur VARCHAR(10) NULL,    -- BLANC ou NOIR
     FOREIGN KEY (joueur_id) REFERENCES JOUEUR(id),
     FOREIGN KEY (jeu_id) REFERENCES JEU(id),
-    FOREIGN KEY (experience_id) REFERENCES EXPERIENCE(id)
+    FOREIGN KEY (experience_id) REFERENCES EXPERIENCE(id),
+    INDEX idx_session_match (match_id)
 );
 
 CREATE TABLE IF NOT EXISTS PARTIE (
@@ -105,6 +108,10 @@ CREATE TABLE IF NOT EXISTS SIGNALEMENT (
     description TEXT,
     statut VARCHAR(20) NOT NULL DEFAULT 'A_QUALIFIER',
     classification VARCHAR(30),
+    qualification VARCHAR(30),   -- classement par un administrateur
+    note_admin TEXT,
+    qualifie_par VARCHAR(100),
+    qualifie_le TIMESTAMP NULL,
     signale_le TIMESTAMP NOT NULL,
     evenements_avant TEXT,
     FOREIGN KEY (joueur_id) REFERENCES JOUEUR(id),

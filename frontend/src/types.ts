@@ -58,6 +58,57 @@ export interface Report {
   createdAtMs: number
   /** Secondes entre l'activation du scénario et le signalement (null si non rattaché) */
   delaySeconds: number | null
+  /** Couleur du joueur qui signale (BLANC / NOIR), null si inconnue */
+  color: string | null
+  /** Adversaire du joueur qui signale (null en partie solo) */
+  opponent: string | null
+  /** Rattachement automatique calculé par la détection */
+  classification: string | null
+  /** Classement par un administrateur */
+  qualification: QualificationCode | null
+  note: string
+  qualifiedBy: string | null
+  /** Date du classement mise en forme */
+  qualifiedAt: string | null
+}
+
+export type QualificationCode = 'BUG_EXPERIMENTAL' | 'BUG_REEL' | 'TRICHE' | 'FAUX_SIGNALEMENT' | 'DOUBLON'
+
+/** Un joueur de la partie du signalement */
+export interface ReportPlayer {
+  sessionId: string
+  player: string
+  color: string | null
+  reporter: boolean
+}
+
+/** Un coup du journal complet de la partie (les deux joueurs) */
+export interface ReportMove {
+  number: number
+  time: string
+  player: string
+  color: string | null
+  /** Ex. « Pion e2 → e4 » */
+  label: string
+  /** Coup joué en trop : même couleur que le coup précédent */
+  extra: boolean
+  afterReport: boolean
+}
+
+/** Événement lié aux bugs, attribué à un joueur */
+export interface ReportGameEvent {
+  time: string
+  player: string
+  color: string | null
+  type: string
+  label: string
+}
+
+/** Qui a exploité quoi, et le joueur qui signale se dénonce-t-il ou dénonce-t-il l'autre ? */
+export interface ReportVerdict {
+  code: 'AUTO_DENONCIATION' | 'DENONCIATION' | 'EXPLOITATION_MUTUELLE' | 'AUCUNE_EXPLOITATION'
+  explanation: string
+  exploits: { player: string; times: number; bugs: string[] }[]
 }
 
 /** Événement de jeu envoyé avec un signalement (coup joué, bug appliqué, état du plateau...). */
@@ -88,6 +139,10 @@ export interface ReportDetail {
   report: Report
   events: ReportEvent[]
   board: BoardState | null
+  players: ReportPlayer[]
+  moves: ReportMove[]
+  gameEvents: ReportGameEvent[]
+  verdict: ReportVerdict | null
 }
 
 export interface Activity {

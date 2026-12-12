@@ -16,6 +16,8 @@ public interface EvenementRepository extends JpaRepository<Evenement, String> {
 
     List<Evenement> findByTypeIn(Collection<String> types);
 
+    List<Evenement> findByPartieIdInAndTypeIn(Collection<String> partieIds, Collection<String> types);
+
     List<Evenement> findByPartieIdInAndTypeInAndHorodatageBetween(Collection<String> partieIds,
                                                                  Collection<String> types,
                                                                  LocalDateTime debut, LocalDateTime fin);

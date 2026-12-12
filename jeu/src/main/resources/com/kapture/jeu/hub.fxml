@@ -33,6 +33,11 @@
             style="-fx-background-color: #7b61ff; -fx-text-fill: white; -fx-font-size: 18px; -fx-font-weight: bold; -fx-padding: 10 30;"
             text="JOUER"/>
 
+    <Button fx:id="boutonChangerCompte" mnemonicParsing="false" onAction="#actionChangerCompte"
+            visible="false" managed="false"
+            style="-fx-background-color: transparent; -fx-text-fill: #bbbbbb; -fx-underline: true; -fx-font-size: 14px;"
+            text="Changer de compte"/>
+
     <Label fx:id="labelMessage" textFill="#ffb3a7" wrapText="true" maxWidth="500.0">
         <font><Font size="15.0"/></font>
     </Label>

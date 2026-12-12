@@ -9,7 +9,8 @@ public final class SdkDto {
     }
 
     /** POST /api/v1/sessions */
-    public record DemarrerSession(String joueurId, String jeuId) {
+    /** {@code matchId} et {@code couleur} sont facultatifs : ils relient les deux joueurs d'une même partie. */
+    public record DemarrerSession(String joueurId, String jeuId, String matchId, String couleur) {
     }
 
     public record SessionCreee(String sessionId, String partieId) {

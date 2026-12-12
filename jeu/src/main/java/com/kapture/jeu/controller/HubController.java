@@ -27,6 +27,7 @@ public class HubController {
     @FXML private Button boutonJouer;
     @FXML private Label labelMessage;
     @FXML private Label labelInscription;
+    @FXML private Button boutonChangerCompte;
 
     private Stage fenetreActuelle;
     private KaptureAuth.Compte compte;
@@ -37,15 +38,55 @@ public class HubController {
         labelInscription.setText("Pas encore de compte ? Créez-le sur " + KaptureConfig.inscriptionUrl());
     }
 
+    /**
+     * Retour à l'accueil après une partie : le joueur reste connecté et peut rejouer
+     * sans ressaisir son mot de passe.
+     */
+    public void afficherConnecte(Stage fenetre, KaptureAuth.Compte compteConnecte, String message) {
+        fenetreActuelle = fenetre;
+        compte = compteConnecte;
+        reseau = null;
+        champPseudo.setText(compte.identifiant());
+        champPseudo.setDisable(true);
+        champMotDePasse.setVisible(false);
+        champMotDePasse.setManaged(false);
+        boutonChangerCompte.setVisible(true);
+        boutonChangerCompte.setManaged(true);
+        boutonJouer.setDisable(false);
+        boutonJouer.setText("REJOUER");
+        labelMessage.setText(message + "\nConnecté en tant que " + compte.identifiant() + ".");
+    }
+
+    @FXML
+    public void actionChangerCompte() {
+        compte = null;
+        champPseudo.clear();
+        champPseudo.setDisable(false);
+        champMotDePasse.clear();
+        champMotDePasse.setVisible(true);
+        champMotDePasse.setManaged(true);
+        boutonChangerCompte.setVisible(false);
+        boutonChangerCompte.setManaged(false);
+        boutonJouer.setText("JOUER");
+        labelMessage.setText("");
+    }
+
     @FXML
     public void actionConnexion(ActionEvent event) {
+        fenetreActuelle = (Stage) ((Node) event.getSource()).getScene().getWindow();
+        if (compte != null) {
+            // Déjà connecté (retour d'une partie) : on cherche directement un nouvel adversaire
+            boutonJouer.setDisable(true);
+            boutonChangerCompte.setDisable(true);
+            chercherAdversaire(compte);
+            return;
+        }
         String identifiant = champPseudo.getText() == null ? "" : champPseudo.getText().trim();
         String motDePasse = champMotDePasse.getText() == null ? "" : champMotDePasse.getText();
         if (identifiant.isEmpty() || motDePasse.isEmpty()) {
             labelMessage.setText("Saisissez votre identifiant et votre mot de passe.");
             return;
         }
-        fenetreActuelle = (Stage) ((Node) event.getSource()).getScene().getWindow();
         verrouiller(true, "Connexion...");
 
         // La vérification du compte se fait hors du fil graphique pour ne pas figer la fenêtre
@@ -70,8 +111,16 @@ public class HubController {
 
     /** Affiche une erreur et rend la main au joueur. */
     public void echecConnexion(String message) {
-        compte = null;
         reseau = null;
+        if (compte != null && !champMotDePasse.isVisible()) {
+            // déjà connecté : on garde le compte, le joueur peut réessayer
+            labelMessage.setText(message);
+            boutonJouer.setDisable(false);
+            boutonJouer.setText("REJOUER");
+            boutonChangerCompte.setDisable(false);
+            return;
+        }
+        compte = null;
         labelMessage.setText(message);
         verrouiller(false, "JOUER");
     }
@@ -83,7 +132,8 @@ public class HubController {
         boutonJouer.setText(texteBouton);
     }
 
-    public void transitionVersJeu(String couleurAttribuee, String pseudoAdversaire, ReseauClient reseau) {
+    public void transitionVersJeu(String couleurAttribuee, String pseudoAdversaire, String partieId,
+                                  ReseauClient reseau) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/kapture/jeu/game.fxml"));
             Parent root = loader.load();
@@ -91,14 +141,32 @@ public class HubController {
             GameController gameController = loader.getController();
             reseau.setGameController(gameController);
             gameController.configurerPartieReseau(couleurAttribuee, compte.identifiant(), compte.joueurId(),
-                    pseudoAdversaire, reseau);
+                    pseudoAdversaire, partieId, reseau);
 
             fenetreActuelle.setOnHidden(e -> gameController.fermer());
+            KaptureAuth.Compte compteJoueur = compte;
+            Stage fenetre = fenetreActuelle;
+            gameController.setRetourAccueil(() -> revenirAccueil(fenetre, compteJoueur));
             fenetreActuelle.setTitle("Kapture - Échecs (" + compte.identifiant() + " - " + couleurAttribuee + ")");
             fenetreActuelle.setScene(new Scene(root));
         } catch (Exception e) {
             e.printStackTrace();
             echecConnexion("Impossible d'ouvrir la partie : " + e.getMessage());
+        }
+    }
+
+    /** Recharge l'écran d'accueil dans la même fenêtre, avec le joueur toujours connecté. */
+    private static void revenirAccueil(Stage fenetre, KaptureAuth.Compte compteJoueur) {
+        try {
+            FXMLLoader loader = new FXMLLoader(HubController.class.getResource("/com/kapture/jeu/hub.fxml"));
+            Parent root = loader.load();
+            HubController hub = loader.getController();
+            hub.afficherConnecte(fenetre, compteJoueur, "Partie terminée.");
+            fenetre.setOnHidden(null);
+            fenetre.setTitle("Kapture - Accueil");
+            fenetre.setScene(new Scene(root));
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 }

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.thornes.kapture.service.Outils;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -18,8 +19,10 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Protocole (texte), inchangé par rapport à l'ancien ServeurLocal du jeu :
  * <ul>
  *   <li>client → serveur {@code JOIN:pseudo} : entrer dans la file d'attente ;</li>
- *   <li>serveur → clients {@code {"action":"GAME_START","couleur":"BLANC|NOIR","adversaire":"..."}}
- *       dès que deux joueurs attendent (le premier arrivé joue les Blancs) ;</li>
+ *   <li>serveur → clients {@code {"action":"GAME_START","couleur":"BLANC|NOIR","adversaire":"...","partie":"MAT-..."}}
+ *       dès que deux joueurs attendent (le premier arrivé joue les Blancs). {@code partie} est commun
+ *       aux deux joueurs : le jeu le transmet à l'API à l'ouverture de sa session, ce qui relie les
+ *       deux sessions de la partie ;</li>
  *   <li>tout autre message (ex. {@code MOVE:6,4,4,4,false}) est transmis à l'adversaire, et à lui seul ;</li>
  *   <li>serveur → client {@code {"action":"OPPONENT_LEFT"}} si l'adversaire se déconnecte.</li>
  * </ul>
@@ -116,15 +119,17 @@ public class RelaisPartieHandler extends TextWebSocketHandler {
             enAttente = null;
             pseudoEnAttente = null;
         }
-        blanc.sendMessage(new TextMessage(debutPartie("BLANC", nom)));
-        noir.sendMessage(new TextMessage(debutPartie("NOIR", pseudoBlanc)));
+        String partie = Outils.nouvelId("MAT");
+        blanc.sendMessage(new TextMessage(debutPartie("BLANC", nom, partie)));
+        noir.sendMessage(new TextMessage(debutPartie("NOIR", pseudoBlanc, partie)));
     }
 
-    private String debutPartie(String couleur, String adversaire) {
+    private String debutPartie(String couleur, String adversaire, String partie) {
         Map<String, String> message = new LinkedHashMap<>();
         message.put("action", "GAME_START");
         message.put("couleur", couleur);
         message.put("adversaire", adversaire);
+        message.put("partie", partie);
         return enJson(message);
     }
 

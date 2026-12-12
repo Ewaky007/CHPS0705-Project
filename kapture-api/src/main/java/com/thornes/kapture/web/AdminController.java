@@ -8,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -54,6 +55,14 @@ public class AdminController {
     public void activer(@PathVariable("scenarioId") String scenarioId,
                         @RequestBody AdminDto.CommandeScenario commande, Authentication authentication) {
         service.activer(scenarioId, commande, authentication.getName());
+    }
+
+    /** Classe un signalement (statut, qualification, note). Réservé aux administrateurs. */
+    @PutMapping("/signalements/{signalementId}/qualification")
+    public AdminDto.Report qualifier(@PathVariable("signalementId") String signalementId,
+                                     @RequestBody AdminDto.Qualification qualification,
+                                     Authentication authentication) {
+        return service.qualifier(signalementId, qualification, authentication.getName());
     }
 
     @PostMapping("/scenarios/{scenarioId}/desactiver")

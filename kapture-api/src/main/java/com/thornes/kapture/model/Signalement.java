@@ -39,6 +39,19 @@ public class Signalement {
     @Column(length = 30)
     private String classification;
 
+    /** Qualification choisie par l'administrateur (voir AdminService.QUALIFICATIONS). */
+    @Column(length = 30)
+    private String qualification;
+
+    @Column(name = "note_admin", columnDefinition = "TEXT")
+    private String noteAdmin;
+
+    @Column(name = "qualifie_par", length = 100)
+    private String qualifiePar;
+
+    @Column(name = "qualifie_le")
+    private LocalDateTime qualifieLe;
+
     @Column(name = "signale_le", nullable = false)
     private LocalDateTime signaleLe;
 
@@ -70,6 +83,20 @@ public class Signalement {
     public String getDescription() { return description; }
     public String getStatut() { return statut; }
     public void setStatut(String statut) { this.statut = statut; }
+    public String getQualification() { return qualification; }
+    public String getNoteAdmin() { return noteAdmin; }
+    public String getQualifiePar() { return qualifiePar; }
+    public LocalDateTime getQualifieLe() { return qualifieLe; }
+
+    /** Enregistre le classement fait par un administrateur. */
+    public void qualifier(String statut, String qualification, String note, String admin, LocalDateTime quand) {
+        this.statut = statut;
+        this.qualification = qualification;
+        this.noteAdmin = note;
+        this.qualifiePar = admin;
+        this.qualifieLe = quand;
+    }
+
     public String getClassification() { return classification; }
     public void setClassification(String classification) { this.classification = classification; }
     public LocalDateTime getSignaleLe() { return signaleLe; }

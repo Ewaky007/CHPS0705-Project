@@ -56,6 +56,8 @@ public class KaptureSDK implements AutoCloseable {
     private volatile String sessionId;
     private volatile String joueurId;
     private volatile String jeuId;
+    private volatile String partieId;
+    private volatile String couleur;
     private volatile Set<String> bugsActifs = Set.of();
     private ScheduledFuture<?> synchronisation;
     /** Signalements pas encore reçus par l'API, envoyés dans l'ordre où le joueur les a faits. */
@@ -108,6 +110,18 @@ public class KaptureSDK implements AutoCloseable {
 
     /** Démarre une session pour ce joueur et ce jeu (tous deux doivent exister côté API). */
     public synchronized void startSession(String joueurId, String jeuId) {
+        startSession(joueurId, jeuId, null, null);
+    }
+
+    /**
+     * Démarre une session pour une partie à deux joueurs.
+     *
+     * @param partieId identifiant de partie commun aux deux joueurs (reçu du serveur de parties)
+     * @param couleur  couleur jouée : BLANC ou NOIR
+     */
+    public synchronized void startSession(String joueurId, String jeuId, String partieId, String couleur) {
+        this.partieId = partieId;
+        this.couleur = couleur;
         this.joueurId = joueurId;
         this.jeuId = jeuId;
         this.sessionId = null;
@@ -310,6 +324,12 @@ public class KaptureSDK implements AutoCloseable {
         Map<String, Object> corps = new LinkedHashMap<>();
         corps.put("joueurId", joueurId);
         corps.put("jeuId", jeuId);
+        if (partieId != null) {
+            corps.put("matchId", partieId);
+        }
+        if (couleur != null) {
+            corps.put("couleur", couleur);
+        }
         HttpResponse<String> reponse = envoyer("POST", "/api/v1/sessions", corps);
         if (reponse == null) {
             return false;

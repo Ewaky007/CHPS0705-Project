@@ -20,8 +20,40 @@ public final class AdminDto {
                           String status, List<String> scenarios, long events, int reports) {
     }
 
+    /**
+     * Un signalement. {@code color} : couleur du joueur qui signale ; {@code opponent} : son adversaire
+     * (null en partie solo) ; {@code classification} : rattachement automatique de la détection ;
+     * {@code qualification}, {@code note}, {@code qualifiedBy}, {@code qualifiedAt} : classement par un administrateur.
+     */
     public record Report(String id, String sessionId, String player, String scenario, String category,
-                         String description, String status, long createdAt, Long delaySeconds) {
+                         String description, String status, long createdAt, Long delaySeconds,
+                         String color, String opponent, String classification, String qualification,
+                         String note, String qualifiedBy, Long qualifiedAt) {
+    }
+
+    /** Un joueur de la partie du signalement. */
+    public record Participant(String sessionId, String player, String color, boolean reporter) {
+    }
+
+    /** Un coup du journal de la partie. {@code extra} : coup joué en trop (même couleur que le précédent). */
+    public record Move(int number, long timestamp, String player, String color, String piece,
+                       Object from, Object to, boolean extra, boolean afterReport) {
+    }
+
+    /** Un événement lié aux bugs, attribué à un joueur. */
+    public record GameEvent(long timestamp, String player, String color, String type, Object data) {
+    }
+
+    /** Ce qu'un joueur a exploité avant le signalement. */
+    public record Exploit(String player, int times, List<String> bugs) {
+    }
+
+    /** Verdict : AUTO_DENONCIATION, DENONCIATION, EXPLOITATION_MUTUELLE ou AUCUNE_EXPLOITATION. */
+    public record Verdict(String code, String explanation, List<Exploit> exploits) {
+    }
+
+    /** Corps de PUT /api/v1/admin/signalements/{id}/qualification */
+    public record Qualification(String status, String qualification, String note) {
     }
 
     /** Un événement de l'historique joint au signalement ({@code data} = données JSON telles qu'envoyées par le jeu). */
@@ -29,7 +61,8 @@ public final class AdminDto {
     }
 
     /** GET /api/v1/admin/signalements/{id} : le signalement et les événements qui l'ont précédé. */
-    public record ReportDetail(Report report, List<ReportEvent> events) {
+    public record ReportDetail(Report report, List<ReportEvent> events, List<Participant> players,
+                               List<Move> moves, List<GameEvent> gameEvents, Verdict verdict) {
     }
 
     public record Activity(long timestamp, String title, String detail, String tone, String admin) {
