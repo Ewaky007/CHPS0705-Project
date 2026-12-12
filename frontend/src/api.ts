@@ -7,9 +7,6 @@ import type { Activity, Analysis, BoardPiece, BoardState, Report, ReportDetail, 
  */
 const API = '/api/v1'
 
-/** Nom enregistré avec chaque commande de pilotage (pas encore d'authentification dans le POC). */
-export const ADMIN_NAME = 'Jessica Jaunaux'
-
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -23,17 +20,28 @@ const UNREACHABLE = 'L’API Kapture ne répond pas. Vérifiez qu’elle est dé
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(API + path, { ...init, headers: { 'Content-Type': 'application/json' } })
+    const headers = new Headers(init?.headers)
+    headers.set('Content-Type', 'application/json')
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const csrf = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length)
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrf) {
+      headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf))
+    }
+    response = await fetch(API + path, { ...init, credentials: 'same-origin', headers })
   } catch {
     throw new ApiError(0, UNREACHABLE)
   }
   if (!response.ok) {
-    // L'API renvoie ses erreurs métier sous la forme { status, message }
+    if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/me')) {
+      window.dispatchEvent(new Event('kapture:unauthorized'))
+    }
     let message = response.status >= 500 ? UNREACHABLE : `Erreur ${response.status}`
     try {
       const body: unknown = await response.json()
       if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
         message = body.message
+      } else if (body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string') {
+        message = body.detail
       }
     } catch {
       // réponse sans corps JSON : on garde le message par défaut
@@ -45,6 +53,52 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const post = (path: string, body: unknown) => request<void>(path, { method: 'POST', body: JSON.stringify(body) })
+
+export interface AuthenticatedUser {
+  username: string
+  role: 'ADMIN' | 'PLAYER'
+  playerLinked: boolean
+  playerId: string | null
+}
+
+export const authApi = {
+  async login(username: string, password: string): Promise<AuthenticatedUser> {
+    await request<{ token: string }>('/auth/csrf')
+    const user = await request<AuthenticatedUser>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    })
+    await request<{ token: string }>('/auth/csrf')
+    return user
+  },
+  async registerPlayer(playerId: string, email: string, password: string): Promise<AuthenticatedUser> {
+    await request<{ token: string }>('/auth/csrf')
+    const user = await request<AuthenticatedUser>('/auth/player/register', {
+      method: 'POST',
+      body: JSON.stringify({ playerId, email, password }),
+    })
+    await request<{ token: string }>('/auth/csrf')
+    return user
+  },
+  async registerUser(username: string, password: string): Promise<AuthenticatedUser> {
+    await request<{ token: string }>('/auth/csrf')
+    const user = await request<AuthenticatedUser>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    })
+    await request<{ token: string }>('/auth/csrf')
+    return user
+  },
+  me(): Promise<AuthenticatedUser> {
+    return request<AuthenticatedUser>('/auth/me')
+  },
+  async logout(): Promise<void> {
+    await post('/auth/logout', {})
+  },
+  status(): Promise<{ configured: boolean }> {
+    return request<{ configured: boolean }>('/auth/status')
+  },
+}
 
 // ---------------------------------------------------------------- formats renvoyés par l'API
 
@@ -237,10 +291,10 @@ export const adminApi = {
     return request<Analysis>('/admin/analyse')
   },
   async activateScenario(scenarioId: string, sessionId: string): Promise<void> {
-    await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/activer`, { sessionId, admin: ADMIN_NAME })
+    await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/activer`, { sessionId })
   },
   async deactivateScenario(scenarioId: string, sessionId: string): Promise<void> {
-    await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/desactiver`, { sessionId, admin: ADMIN_NAME })
+    await post(`/admin/scenarios/${encodeURIComponent(scenarioId)}/desactiver`, { sessionId })
   },
   /** Vrai si l'API répond. */
   async isOnline(): Promise<boolean> {

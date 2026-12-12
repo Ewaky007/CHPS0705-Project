@@ -36,7 +36,7 @@ public final class AdminDto {
     }
 
     /** Corps de POST /api/v1/admin/scenarios/{id}/activer et /desactiver */
-    public record CommandeScenario(String sessionId, String admin) {
+    public record CommandeScenario(String sessionId) {
     }
 
     public record BehaviourProfile(String code, String title, String description, int count) {

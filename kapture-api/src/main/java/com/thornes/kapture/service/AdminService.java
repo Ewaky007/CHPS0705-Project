@@ -234,7 +234,7 @@ public class AdminService {
 
     /** Active un bug sur une session en cours. Sans effet s'il y est déjà actif. */
     @Transactional
-    public void activer(String bugId, AdminDto.CommandeScenario commande) {
+    public void activer(String bugId, AdminDto.CommandeScenario commande, String nomAdministrateur) {
         Bug bug = chargerBug(bugId);
         SessionJeu session = chargerSession(commande);
         if (session.getFin() != null) {
@@ -247,7 +247,7 @@ public class AdminService {
             return;
         }
         activations.save(new ActivationBug(Outils.nouvelId("ACT"), bugId, session.getId(),
-                Outils.tronquer(commande.admin(), 100), LocalDateTime.now()));
+                Outils.tronquer(nomAdministrateur, 100), LocalDateTime.now()));
     }
 
     @Transactional

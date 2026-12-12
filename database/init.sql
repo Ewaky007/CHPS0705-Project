@@ -2,12 +2,11 @@
 -- Kapture - schéma de la base de données (MySQL 8)
 -- Exécuté automatiquement au premier démarrage du conteneur MySQL.
 --
--- Les noms de tables sont en MAJUSCULES, comme dans le schéma d'origine.
--- Sous Linux (donc dans Docker et WSL), MySQL distingue la casse :
--- l'API les attend exactement sous cette forme.
+-- Les tables historiques sont en MAJUSCULES. La table de comptes `users`
+-- reste en minuscules ; sous Linux, MySQL distingue la casse.
 --
 -- Base déjà créée avec l'ancien schéma ? Ne pas relancer ce fichier :
--- utiliser migration_v2.sql, qui ajoute seulement ce qui manque.
+-- utiliser migration_v2.sql, migration_v3.sql puis migration_v4.sql.
 --
 -- Les données de référence (jeu, joueurs de test, bugs expérimentaux)
 -- sont insérées par l'API au démarrage si la base est vide.
@@ -18,12 +17,22 @@ USE kapture;
 CREATE TABLE IF NOT EXISTS JOUEUR (
     id VARCHAR(20) PRIMARY KEY,
     pseudonyme VARCHAR(50) NOT NULL,
-    nom VARCHAR(50) NOT NULL,
-    prenom VARCHAR(50) NOT NULL,
-    age INT NOT NULL,
-    email VARCHAR(100) NOT NULL,
-    iban VARCHAR(34) NOT NULL,
+    nom VARCHAR(50) NULL,
+    prenom VARCHAR(50) NULL,
+    age INT NULL,
+    email VARCHAR(100) NULL,
+    iban VARCHAR(34) NULL,
     cree_le TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    username VARCHAR(100) PRIMARY KEY,
+    password_hash VARCHAR(100) NOT NULL,
+    `role` VARCHAR(10) NOT NULL DEFAULT 'user',
+    player_id VARCHAR(20) NULL UNIQUE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_users_role CHECK (`role` IN ('admin', 'user')),
+    CONSTRAINT fk_users_player FOREIGN KEY (player_id) REFERENCES JOUEUR(id)
 );
 
 CREATE TABLE IF NOT EXISTS JEU (

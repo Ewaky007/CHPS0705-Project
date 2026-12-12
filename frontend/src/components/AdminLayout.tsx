@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { adminApi } from '../api'
+import { useAuth } from '../auth/AuthContext'
 import { useLiveData } from '../hooks'
 import { BellIcon, BookIcon, BugIcon, ChartIcon, ChevronIcon, FlagIcon, GridIcon, SearchIcon, SettingsIcon, UsersIcon } from '../icons'
 
@@ -13,13 +15,19 @@ const links = [
 ]
 
 export function AdminLayout() {
+  const { user, logout } = useAuth()
   const location = useLocation()
   const current = links.find((link) => link.end ? location.pathname === link.to : location.pathname.startsWith(link.to))
   const title = current?.label ?? 'Journal d’activité'
   // État de l'API et nombre de signalements à qualifier, rechargés régulièrement
   const [online] = useLiveData(adminApi.isOnline, true)
   const [reports] = useLiveData(adminApi.getReports, [])
+  const [logoutError, setLogoutError] = useState('')
   const pending = reports.filter((r) => r.status === 'À qualifier').length
+  const handleLogout = () => {
+    setLogoutError('')
+    logout().catch(() => setLogoutError('Déconnexion impossible. Réessayez.'))
+  }
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">K</div><div><strong>kapture</strong><span>ADMINISTRATION</span></div></div>
@@ -30,10 +38,10 @@ export function AdminLayout() {
         <p className="nav-heading">OBSERVATION</p>
         {links.slice(2).map(({ to, label, icon: Icon, showPending }) => <NavLink className="nav-item" to={to} key={to}><Icon size={19} /><span>{label}</span>{showPending && pending > 0 && <em>{pending}</em>}</NavLink>)}
       </nav>
-      <div className="sidebar-bottom"><NavLink className="nav-item" to="/admin/journal"><BookIcon size={19} /><span>Journal d’activité</span></NavLink><button className="nav-item"><SettingsIcon size={19} /><span>Paramètres</span></button><div className="user-card"><div className="avatar">JJ</div><span><b>Jessica Jaunaux</b><small>Administratrice</small></span><ChevronIcon size={15} /></div></div>
+      <div className="sidebar-bottom"><NavLink className="nav-item" to="/admin/journal"><BookIcon size={19} /><span>Journal d’activité</span></NavLink><button className="nav-item"><SettingsIcon size={19} /><span>Paramètres</span></button><button className="user-card logout-button" onClick={handleLogout} aria-label="Se déconnecter"><div className="avatar">{user?.username.slice(0, 2).toUpperCase()}</div><span><b>{user?.username}</b><small>Administrateur · Déconnexion</small></span><ChevronIcon size={15} /></button>{logoutError && <p className="logout-error" role="alert">{logoutError}</p>}</div>
     </aside>
     <main className="main-content">
-      <header className="topbar"><div className="breadcrumbs"><span>Administration</span><ChevronIcon size={14} /><b>{title}</b></div><div className="top-actions"><div className="global-search"><SearchIcon size={17} /><input placeholder="Rechercher..." aria-label="Rechercher" /></div><button className="icon-button notification" aria-label="Notifications"><BellIcon size={19} /><i /></button><div className="top-avatar">JJ</div></div></header>
+      <header className="topbar"><div className="breadcrumbs"><span>Administration</span><ChevronIcon size={14} /><b>{title}</b></div><div className="top-actions"><div className="global-search"><SearchIcon size={17} /><input placeholder="Rechercher..." aria-label="Rechercher" /></div><button className="icon-button notification" aria-label="Notifications"><BellIcon size={19} /><i /></button><button className="top-avatar logout-top" onClick={handleLogout} aria-label="Se déconnecter">{user?.username.slice(0, 2).toUpperCase()}</button></div></header>
       {!online && <div className="api-banner"><b>API Kapture injoignable.</b> Les données affichées ne sont pas à jour. Démarrez l’API (dossier kapture-api, port 8080) : la page se reconnecte toute seule.</div>}
       <div className="page-content"><Outlet /></div>
     </main>
