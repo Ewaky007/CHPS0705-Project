@@ -56,6 +56,14 @@ public final class KaptureConfig {
         }
     }
 
+    /**
+     * Si {@code KAPTURE_BUG_CHRONO_NEGATIF=true}, la fin du temps n'arrête pas la partie :
+     * le chrono passe en négatif pour déclencher l'anomalie {@code CHRONO_NEGATIF} en démo.
+     */
+    public static boolean bugChronoNegatifActif() {
+        return Boolean.parseBoolean(lire("KAPTURE_BUG_CHRONO_NEGATIF", "false"));
+    }
+
     private static String lire(String nom, String valeurParDefaut) {
         String valeur = System.getenv(nom);
         return (valeur == null || valeur.isBlank()) ? valeurParDefaut : valeur.trim();

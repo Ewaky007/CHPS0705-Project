@@ -22,6 +22,9 @@ public class Board {
     private Piece[][] grille;
     private PieceColor joueurActif = PieceColor.BLANC;
     private List<String> historiqueCoups = new ArrayList<>();
+    /** Case cible (ligne, colonne) où une prise en passant est possible au coup suivant, ou -1 si aucune. */
+    private int enPassantLigne = -1;
+    private int enPassantColonne = -1;
 
     public Board() {
         grille = new Piece[8][8];
@@ -60,6 +63,11 @@ public class Board {
         return joueurActif;
     }
 
+    /** Indique si la case donnée est actuellement la case cible d'une prise en passant. */
+    public boolean estCaseEnPassant(int ligne, int colonne) {
+        return ligne == enPassantLigne && colonne == enPassantColonne;
+    }
+
     /**
      * Tente d'exécuter un mouvement sur le plateau.
      * Effectue une simulation pour garantir que le joueur ne met pas son propre Roi en échec.
@@ -80,15 +88,36 @@ public class Board {
         }
 
         // --- SIMULATION DU DÉPLACEMENT ---
+        boolean estPriseEnPassant = pieceDep.getType() == PieceType.PION
+                && colDep != colArr
+                && pieceArr == null
+                && estCaseEnPassant(ligArr, colArr);
+        Piece pionEnPassant = estPriseEnPassant ? grille[ligDep][colArr] : null;
+
         grille[ligArr][colArr] = pieceDep;
         grille[ligDep][colDep] = null;
+        if (estPriseEnPassant) {
+            grille[ligDep][colArr] = null;
+        }
         
         // --- VÉRIFICATION DE LA SÉCURITÉ DU ROI ---
         if (estEnEchec(joueurActif)) {
             // Coup illégal : le Roi est en danger. On annule la simulation.
             grille[ligDep][colDep] = pieceDep;
             grille[ligArr][colArr] = pieceArr;
+            if (estPriseEnPassant) {
+                grille[ligDep][colArr] = pionEnPassant;
+            }
             return false;
+        }
+
+        // Mise à jour de la cible en passant (valable uniquement pour le coup immédiatement suivant)
+        if (pieceDep.getType() == PieceType.PION && Math.abs(ligArr - ligDep) == 2) {
+            enPassantLigne = (ligDep + ligArr) / 2;
+            enPassantColonne = colArr;
+        } else {
+            enPassantLigne = -1;
+            enPassantColonne = -1;
         }
 
         // Promotion du Pion en Reine 
@@ -101,8 +130,9 @@ public class Board {
         }
         
         // Enregistrement dans l'historique
-        String log = String.format("%s %s : [%d,%d] -> [%d,%d]", 
-        pieceDep.getCouleur().name(), pieceDep.getType().name(), ligDep, colDep, ligArr, colArr);
+        String log = String.format("%s %s : [%d,%d] -> [%d,%d]%s",
+                pieceDep.getCouleur().name(), pieceDep.getType().name(), ligDep, colDep, ligArr, colArr,
+                estPriseEnPassant ? " (en passant)" : "");
         historiqueCoups.add(log);
         
         joueurActif = (joueurActif == PieceColor.BLANC) ? PieceColor.NOIR : PieceColor.BLANC;
@@ -170,13 +200,25 @@ public class Board {
                             if (piece.estDeplacementValide(ligDep, colDep, ligArr, colArr, this)) {
                                 
                                 Piece pieceArrTemp = grille[ligArr][colArr];
+                                boolean estPriseEnPassant = piece.getType() == PieceType.PION
+                                        && colDep != colArr
+                                        && pieceArrTemp == null
+                                        && estCaseEnPassant(ligArr, colArr);
+                                Piece pionEnPassantTemp = estPriseEnPassant ? grille[ligDep][colArr] : null;
+
                                 grille[ligArr][colArr] = piece;
                                 grille[ligDep][colDep] = null;
+                                if (estPriseEnPassant) {
+                                    grille[ligDep][colArr] = null;
+                                }
                                 
                                 boolean toujoursEnEchec = estEnEchec(couleur);
                                 
                                 grille[ligDep][colDep] = piece;
                                 grille[ligArr][colArr] = pieceArrTemp;
+                                if (estPriseEnPassant) {
+                                    grille[ligDep][colArr] = pionEnPassantTemp;
+                                }
                                 
                                 if (!toujoursEnEchec) {
                                     return false; 

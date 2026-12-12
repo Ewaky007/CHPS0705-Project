@@ -25,9 +25,20 @@
             <Label fx:id="labelTempsBlanc" style="-fx-font-size: 24px;" text="10:00" />
 
             <Label fx:id="labelInfo" style="-fx-font-size: 16px; -fx-font-weight: bold;" text="Info" />
-            <Button onAction="#actionSignaler" 
-                    style="-fx-background-color: #d9534f; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 10 20;" 
+            <Button onAction="#actionSignaler"
+                    prefWidth="200"
+                    style="-fx-background-color: #d9534f; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 10 20;"
                     text="Signaler" />
+            <Button fx:id="boutonNul"
+                    onAction="#actionProposerNul"
+                    prefWidth="200"
+                    style="-fx-background-color: #f0ad4e; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 10 20;"
+                    text="Match nul" />
+            <Button fx:id="boutonAbandonner"
+                    onAction="#actionAbandonner"
+                    prefWidth="200"
+                    style="-fx-background-color: #6c757d; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 10 20;"
+                    text="Abandonner" />
         </VBox>
     </right>
 </BorderPane>

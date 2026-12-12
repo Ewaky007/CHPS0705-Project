@@ -33,10 +33,18 @@ public class Pion extends Piece {
             return true;
         }
 
-        // Capture (diagonale adjacente, présence obligatoire d'une pièce ennemie)
-        if (Math.abs(colArr - colDep) == 1 && ligArr == ligDep + direction 
-            && plateau.getPiece(ligArr, colArr) != null) {
-            return true;
+        // Capture (diagonale adjacente : pièce ennemie sur la case d'arrivée, ou prise en passant)
+        if (Math.abs(colArr - colDep) == 1 && ligArr == ligDep + direction) {
+            if (plateau.getPiece(ligArr, colArr) != null) {
+                return true;
+            }
+            if (plateau.estCaseEnPassant(ligArr, colArr)) {
+                Piece pionAdverse = plateau.getPiece(ligDep, colArr);
+                if (pionAdverse != null && pionAdverse.getType() == PieceType.PION
+                        && pionAdverse.getCouleur() != this.couleur) {
+                    return true;
+                }
+            }
         }
 
         return false;

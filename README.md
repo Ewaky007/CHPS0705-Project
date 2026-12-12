@@ -312,9 +312,11 @@ La logique est dans `AnalyseComportementale.java`, testée sans base par `mvn te
 Base existante : appliquer une fois `database/migration_v3_detection.sql`
 (colonne `classification` et deux index sur `EVENEMENT`).
 
-**Tester un vrai bug rapidement** : la fin du temps n'est pas gérée par le jeu, donc le chrono devient
-négatif. Avec `KAPTURE_TEMPS_PARTIE=20 mvn javafx:run`, l'anomalie `CHRONO_NEGATIF` part au bout
-de 20 secondes ; signaler ensuite un problème donne un `VRAI_BUG_CONFIRME`.
+**Tester un vrai bug rapidement** : par défaut, le jeu termine la partie quand un chrono atteint
+`00:00`. Pour reproduire volontairement le bug du chrono négatif, activer
+`KAPTURE_BUG_CHRONO_NEGATIF=true` : avec `KAPTURE_BUG_CHRONO_NEGATIF=true KAPTURE_TEMPS_PARTIE=20 mvn javafx:run`,
+le chrono continue en négatif et l'anomalie `CHRONO_NEGATIF` part au bout de 20 secondes ; signaler
+ensuite un problème donne un `VRAI_BUG_CONFIRME`.
 
 ## Limites actuelles
 

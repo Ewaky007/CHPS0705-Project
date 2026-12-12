@@ -107,6 +107,14 @@ public class ReseauClient implements WebSocket.Listener {
             boolean garderTrait = Boolean.parseBoolean(parts[4]);
 
             Platform.runLater(() -> gameController.recevoirCoupAdverse(ligDep, colDep, ligArr, colArr, garderTrait));
+        } else if ("RESIGN".equals(messageRecu) && gameController != null) {
+            Platform.runLater(gameController::recevoirAbandonAdverse);
+        } else if ("DRAW_OFFER".equals(messageRecu) && gameController != null) {
+            Platform.runLater(gameController::recevoirPropositionNul);
+        } else if ("DRAW_ACCEPT".equals(messageRecu) && gameController != null) {
+            Platform.runLater(gameController::recevoirNulAccepte);
+        } else if ("DRAW_DECLINE".equals(messageRecu) && gameController != null) {
+            Platform.runLater(gameController::recevoirNulRefuse);
         }
 
         webSocket.request(1);

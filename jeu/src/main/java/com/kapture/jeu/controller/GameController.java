@@ -12,6 +12,7 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -35,6 +36,8 @@ public class GameController {
     @FXML private Label labelInfo;
     @FXML private Label labelTempsBlanc;
     @FXML private Label labelTempsNoir;
+    @FXML private Button boutonNul;
+    @FXML private Button boutonAbandonner;
 
     private static final int TAILLE_PLATEAU = 8;
     private static final int TAILLE_CASE = 120;
@@ -60,8 +63,9 @@ public class GameController {
     private PieceColor dernierCamp = null;
     private Boolean victoire = null;
 
-    /** Vrai dès que la partie est finie (mat ou départ de l'adversaire). */
+    /** Vrai dès que la partie est finie (mat, temps écoulé, abandon, nul ou départ de l'adversaire). */
     private boolean terminee = false;
+    private boolean propositionNulEnvoyee = false;
     /** Fourni par le Hub : ramène le joueur à l'accueil, toujours connecté. */
     private Runnable retourAccueil;
 
@@ -93,6 +97,8 @@ public class GameController {
         kapture.startSession(joueurId, KaptureConfig.JEU_ID, partieId, maCouleur.name());
 
         majTexteInfo();
+        majTemps(labelTempsBlanc, tempsBlanc);
+        majTemps(labelTempsNoir, tempsNoir);
         majAffichage();
         lancerChrono();
     }
@@ -144,9 +150,11 @@ public class GameController {
     }
 
     private void majTemps(Label label, int totalSec) {
-        int min = totalSec / 60;
-        int sec = totalSec % 60;
-        label.setText(String.format("%02d:%02d", min, sec));
+        boolean negatif = totalSec < 0;
+        int abs = Math.abs(totalSec);
+        int min = abs / 60;
+        int sec = abs % 60;
+        label.setText(String.format("%s%02d:%02d", negatif ? "-" : "", min, sec));
     }
 
     /**
@@ -315,6 +323,12 @@ public class GameController {
             chrono.pause();
         }
         grillePlateau.setDisable(true);
+        if (boutonNul != null) {
+            boutonNul.setDisable(true);
+        }
+        if (boutonAbandonner != null) {
+            boutonAbandonner.setDisable(true);
+        }
         labelInfo.setText(titre + "\n" + message);
 
         ButtonType signaler = new ButtonType("Signaler une anomalie");
@@ -413,8 +427,20 @@ public class GameController {
     }
 
     private void verifierChrono() {
-        if ((tempsBlanc < 0 || tempsNoir < 0) && anomaliesEnvoyees.add("CHRONO_NEGATIF")) {
-            kapture.signalerAnomalie("CHRONO_NEGATIF", Map.of("tempsBlanc", tempsBlanc, "tempsNoir", tempsNoir));
+        if (KaptureConfig.bugChronoNegatifActif()) {
+            if ((tempsBlanc < 0 || tempsNoir < 0) && anomaliesEnvoyees.add("CHRONO_NEGATIF")) {
+                kapture.signalerAnomalie("CHRONO_NEGATIF", Map.of("tempsBlanc", tempsBlanc, "tempsNoir", tempsNoir));
+            }
+            return;
+        }
+        if (tempsBlanc <= 0 || tempsNoir <= 0) {
+            chrono.pause();
+            PieceColor campGagnant = (tempsBlanc <= 0) ? PieceColor.NOIR : PieceColor.BLANC;
+            String vainqueur = (campGagnant == PieceColor.BLANC) ? "BLANCS" : "NOIRS";
+            victoire = (campGagnant == maCouleur);
+            kapture.trackEvent("TEMPS_ECOULE", Map.of("vainqueur", vainqueur));
+            // Platform.runLater évite IllegalStateException sur showAndWait() depuis un KeyFrame Timeline
+            Platform.runLater(() -> terminerPartie("Temps écoulé !", "Victoire des " + vainqueur + " au temps !"));
         }
     }
 
@@ -425,6 +451,106 @@ public class GameController {
         if (!terminee) {
             chrono.play(); // Reprise du jeu
         }
+    }
+
+    @FXML
+    public void actionAbandonner() {
+        if (terminee) {
+            return;
+        }
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+        confirmation.setTitle("Abandonner la partie");
+        confirmation.setHeaderText("Confirmer l'abandon");
+        confirmation.setContentText("Voulez-vous vraiment abandonner la partie ?");
+        ButtonType oui = new ButtonType("Abandonner");
+        ButtonType non = ButtonType.CANCEL;
+        confirmation.getButtonTypes().setAll(oui, non);
+
+        Optional<ButtonType> choix = confirmation.showAndWait();
+        if (terminee || choix.isEmpty() || choix.get() != oui) {
+            return;
+        }
+        if (reseau != null) {
+            reseau.envoyerMessage("RESIGN");
+        }
+        kapture.trackEvent("ABANDON", Map.of("camp", maCouleur.name()));
+        terminerPartie("Abandon", "Vous avez abandonné la partie.");
+    }
+
+    public void recevoirAbandonAdverse() {
+        if (terminee) {
+            return;
+        }
+        victoire = true;
+        kapture.trackEvent("ABANDON_ADVERSE", Map.of("adversaire", pseudoAdversaire));
+        terminerPartie("Victoire par abandon !", pseudoAdversaire + " a abandonné la partie.");
+    }
+
+    @FXML
+    public void actionProposerNul() {
+        if (terminee || propositionNulEnvoyee) {
+            return;
+        }
+        propositionNulEnvoyee = true;
+        if (boutonNul != null) {
+            boutonNul.setDisable(true);
+            boutonNul.setText("Nul proposé...");
+        }
+        if (reseau != null) {
+            reseau.envoyerMessage("DRAW_OFFER");
+        }
+        kapture.trackEvent("PROPOSITION_NUL", Map.of("camp", maCouleur.name()));
+        labelInfo.setText(monPseudo + " (" + maCouleur + ")\nvs " + pseudoAdversaire + "\nMatch nul proposé...");
+    }
+
+    public void recevoirPropositionNul() {
+        if (terminee) {
+            return;
+        }
+        Alert demande = new Alert(Alert.AlertType.CONFIRMATION);
+        demande.setTitle("Proposition de match nul");
+        demande.setHeaderText(pseudoAdversaire + " propose un match nul");
+        demande.setContentText("Acceptez-vous de terminer la partie par un match nul ?");
+        ButtonType accepter = new ButtonType("Accepter");
+        ButtonType refuser = new ButtonType("Refuser");
+        demande.getButtonTypes().setAll(accepter, refuser);
+
+        Optional<ButtonType> choix = demande.showAndWait();
+        if (terminee) {
+            return;
+        }
+        if (choix.isPresent() && choix.get() == accepter) {
+            if (reseau != null) {
+                reseau.envoyerMessage("DRAW_ACCEPT");
+            }
+            kapture.trackEvent("MATCH_NUL", Map.of("adversaire", pseudoAdversaire));
+            terminerPartie("Match nul !", "La partie se termine par un match nul.");
+        } else {
+            if (reseau != null) {
+                reseau.envoyerMessage("DRAW_DECLINE");
+            }
+        }
+    }
+
+    public void recevoirNulAccepte() {
+        if (terminee) {
+            return;
+        }
+        kapture.trackEvent("MATCH_NUL", Map.of("adversaire", pseudoAdversaire));
+        terminerPartie("Match nul !", pseudoAdversaire + " a accepté le match nul.");
+    }
+
+    public void recevoirNulRefuse() {
+        if (terminee) {
+            return;
+        }
+        propositionNulEnvoyee = false;
+        if (boutonNul != null) {
+            boutonNul.setDisable(false);
+            boutonNul.setText("Match nul");
+        }
+        majTexteInfo();
+        labelInfo.setText(labelInfo.getText() + "\n(Match nul refusé)");
     }
 
     /** Boîte de dialogue de signalement : la description du joueur part vers l'API avec l'état du plateau. */

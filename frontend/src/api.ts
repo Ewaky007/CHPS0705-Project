@@ -294,6 +294,11 @@ function describeEvent(type: string, data: unknown): string {
     case 'BUG_EXPLOITE': return `Le joueur a profité du bug : ${BUG_NAMES[String(d.bug)] ?? String(d.bug)}`
     case 'ETAT_PLATEAU': return 'État de l’échiquier capturé au moment du signalement'
     case 'ECHEC_ET_MAT': return `Échec et mat : victoire des ${String(d.vainqueur ?? '?').toLowerCase()}`
+    case 'TEMPS_ECOULE': return `Temps écoulé : victoire des ${String(d.vainqueur ?? '?').toLowerCase()}`
+    case 'ABANDON': return 'Le joueur a abandonné la partie'
+    case 'ABANDON_ADVERSE': return 'L’adversaire a abandonné la partie'
+    case 'PROPOSITION_NUL': return 'Proposition de match nul envoyée'
+    case 'MATCH_NUL': return 'Partie terminée par un match nul'
     case 'PARTIE_GAGNEE': return 'Partie gagnée'
     case 'PARTIE_PERDUE': return 'Partie perdue'
     case 'BUG_REMARQUE': return `Le joueur a remarqué le bug : ${BUG_NAMES[String(d.bug)] ?? String(d.bug)}`
