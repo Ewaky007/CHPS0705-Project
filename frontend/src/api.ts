@@ -145,13 +145,24 @@ interface ApiReportDetail {
   verdict?: ReportVerdict | null
 }
 
-/** Libellés des qualifications qu'un administrateur peut donner à un signalement. */
+/** Qualifications d'un signalement : les 6 comportements de l'analyse comportementale. */
 export const QUALIFICATIONS: Record<QualificationCode, string> = {
-  BUG_EXPERIMENTAL: 'Bug expérimental reconnu',
-  BUG_REEL: 'Vrai bug du jeu',
-  TRICHE: 'Triche / exploitation volontaire',
-  FAUX_SIGNALEMENT: 'Pas une anomalie',
-  DOUBLON: 'Doublon',
+  DECLARATION_IMMEDIATE: '1 · Déclaration immédiate',
+  EXPLOITATION_SIGNALEE: '2 · Exploitation signalée',
+  OBSERVATION_SILENCIEUSE: '3 · Observation silencieuse',
+  EXPLOITATION_VOLONTAIRE: '4 · Exploitation volontaire',
+  UTILISATION_NON_IDENTIFIEE: '5 · Utilisation non identifiée',
+  EXPOSITION_SANS_REACTION: '6 · Exposition sans réaction',
+}
+
+/** Définition de chaque comportement (conscience · utilisation · signalement). */
+export const QUALIFICATION_DESCRIPTIONS: Record<QualificationCode, string> = {
+  DECLARATION_IMMEDIATE: 'Conscient · ne l’utilise pas · signale',
+  EXPLOITATION_SIGNALEE: 'Conscient · l’utilise · signale',
+  OBSERVATION_SILENCIEUSE: 'Conscient · ne l’utilise pas · ne signale pas',
+  EXPLOITATION_VOLONTAIRE: 'Conscient · l’utilise · ne signale pas',
+  UTILISATION_NON_IDENTIFIEE: 'Non conscient · l’utilise · sans signalement attendu',
+  EXPOSITION_SANS_REACTION: 'Non conscient · ne l’utilise pas · sans signalement attendu',
 }
 
 /** Statut affiché → code attendu par l'API. */
@@ -344,6 +355,10 @@ export const adminApi = {
       body: JSON.stringify({ status: STATUS_CODES[status], qualification, note }),
     })
     return toReport(saved)
+  },
+  /** Supprime définitivement un signalement. */
+  async deleteReport(id: string): Promise<void> {
+    await request<void>(`/admin/signalements/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
   async getActivities(): Promise<Activity[]> {
     return (await request<ApiActivity[]>('/admin/journal')).map(toActivity)

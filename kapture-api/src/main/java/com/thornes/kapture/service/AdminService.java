@@ -39,9 +39,11 @@ public class AdminService {
     /** Statuts de traitement d'un signalement. */
     public static final Set<String> STATUTS = Set.of(
             Signalement.STATUT_A_QUALIFIER, Signalement.STATUT_EN_ANALYSE, Signalement.STATUT_QUALIFIE);
-    /** Qualifications qu'un administrateur peut donner à un signalement. */
+    /** Qualifications d'un signalement : les 6 comportements de l'analyse comportementale. */
     public static final Set<String> QUALIFICATIONS = Set.of(
-            "BUG_EXPERIMENTAL", "BUG_REEL", "TRICHE", "FAUX_SIGNALEMENT", "DOUBLON");
+            AnalyseComportementale.DECLARATION_IMMEDIATE, AnalyseComportementale.EXPLOITATION_SIGNALEE,
+            AnalyseComportementale.OBSERVATION_SILENCIEUSE, AnalyseComportementale.EXPLOITATION_VOLONTAIRE,
+            AnalyseComportementale.UTILISATION_NON_IDENTIFIEE, AnalyseComportementale.EXPOSITION_SANS_REACTION);
 
     private final JoueurRepository joueurs;
     private final JeuRepository jeux;
@@ -158,6 +160,14 @@ public class AdminService {
             resultat.add(versReport(signalement, pseudoParJoueur, nomParBug, toutesActivations, toutesSessions));
         }
         return resultat;
+    }
+
+    /** Supprime définitivement un signalement (les sessions et événements de la partie sont conservés). */
+    @Transactional
+    public void supprimerSignalement(String id) {
+        Signalement signalement = signalements.findById(id)
+                .orElseThrow(() -> ApiException.introuvable("Signalement inconnu : " + id));
+        signalements.delete(signalement);
     }
 
     /**

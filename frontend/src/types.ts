@@ -72,7 +72,9 @@ export interface Report {
   qualifiedAt: string | null
 }
 
-export type QualificationCode = 'BUG_EXPERIMENTAL' | 'BUG_REEL' | 'TRICHE' | 'FAUX_SIGNALEMENT' | 'DOUBLON'
+/** Les 6 comportements de l'analyse comportementale, utilisés pour qualifier un signalement */
+export type QualificationCode = 'DECLARATION_IMMEDIATE' | 'EXPLOITATION_SIGNALEE' | 'OBSERVATION_SILENCIEUSE'
+  | 'EXPLOITATION_VOLONTAIRE' | 'UTILISATION_NON_IDENTIFIEE' | 'EXPOSITION_SANS_REACTION'
 
 /** Un joueur de la partie du signalement */
 export interface ReportPlayer {

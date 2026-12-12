@@ -162,8 +162,10 @@ KAPTURE_DB_USER=kapture KAPTURE_DB_PASSWORD=kapture mvn spring-boot:run
    - le **journal complet des coups des deux joueurs** (les coups joués en trop sont surlignés),
      y compris quand aucun bug n'était activé ;
    - l'échiquier et les derniers événements vus par le joueur qui signale ;
-   - le formulaire de **classement** : statut, qualification (bug expérimental, vrai bug,
-     triche, pas une anomalie, doublon) et note. Le classement apparaît dans le **Journal**.
+   - le formulaire de **classement** : statut, comportement observé (l'un des 6 comportements
+     de l'**Analyse comportementale**, avec une proposition déduite du verdict) et note.
+     Le classement apparaît dans le **Journal**. Un signalement peut aussi être **supprimé**
+     (bouton sur la carte ou dans la fenêtre).
 6. En fin de partie (mat ou départ de l'adversaire), le jeu propose de signaler une anomalie
    puis revient à l'accueil, toujours connecté : **REJOUER** relance la recherche d'un adversaire.
 
@@ -201,7 +203,8 @@ Toutes les routes commencent par `/api/v1`. Les corps de requête et de réponse
 | GET | `/admin/sessions` | Sessions, du plus récent au plus ancien |
 | GET | `/admin/signalements` | Signalements reçus |
 | GET | `/admin/signalements/{id}` | Un signalement, les deux joueurs, le journal complet des coups et le verdict |
-| PUT | `/admin/signalements/{id}/qualification` | Classe un signalement : `{status, qualification, note}` |
+| PUT | `/admin/signalements/{id}/qualification` | Classe un signalement : `{status, qualification, note}` (qualification = un des 6 comportements) |
+| DELETE | `/admin/signalements/{id}` | Supprime un signalement |
 | GET | `/admin/journal` | Journal horodaté |
 | GET | `/admin/analyse` | Comportements face aux bugs expérimentaux et vrais bugs détectés |
 | POST | `/admin/scenarios/{id}/activer` | Active un bug : `{sessionId, admin}` |

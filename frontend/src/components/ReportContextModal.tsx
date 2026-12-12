@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { adminApi, colorName, QUALIFICATIONS } from '../api'
-import type { BoardState, QualificationCode, Report, ReportDetail, ReportStatus } from '../types'
+import { adminApi, colorName, QUALIFICATION_DESCRIPTIONS, QUALIFICATIONS } from '../api'
+import type { BoardState, QualificationCode, Report, ReportDetail, ReportStatus, ReportVerdict } from '../types'
 
 const SYMBOLS: Record<string, Record<string, string>> = {
   BLANC: { ROI: '♔', REINE: '♕', TOUR: '♖', FOU: '♗', CAVALIER: '♘', PION: '♙' },
@@ -31,10 +31,21 @@ const VERDICT_TONES: Record<string, string> = {
 }
 const STATUSES: ReportStatus[] = ['À qualifier', 'En analyse', 'Qualifié']
 
+/**
+ * Comportement proposé d'après le verdict : le joueur signale, donc il est conscient du bug ;
+ * il reste à savoir s'il l'a utilisé lui-même.
+ */
+function suggestion(verdict: ReportVerdict | null): QualificationCode | '' {
+  if (!verdict) return ''
+  if (verdict.code === 'AUTO_DENONCIATION' || verdict.code === 'EXPLOITATION_MUTUELLE') return 'EXPLOITATION_SIGNALEE'
+  return 'DECLARATION_IMMEDIATE'
+}
+
 /** Formulaire de classement d'un signalement par l'administrateur. */
-function QualificationForm({ report, onSaved }: { report: Report; onSaved: (report: Report) => void }) {
-  const [status, setStatus] = useState<ReportStatus>(report.status === 'À qualifier' ? 'En analyse' : report.status)
-  const [qualification, setQualification] = useState<QualificationCode | ''>(report.qualification ?? '')
+function QualificationForm({ report, verdict, onSaved, onDeleted }: { report: Report; verdict: ReportVerdict | null; onSaved: (report: Report) => void; onDeleted: () => void }) {
+  const proposed = suggestion(verdict)
+  const [status, setStatus] = useState<ReportStatus>(report.status === 'À qualifier' ? 'Qualifié' : report.status)
+  const [qualification, setQualification] = useState<QualificationCode | ''>(report.qualification ?? proposed)
   const [note, setNote] = useState(report.note)
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
@@ -53,6 +64,19 @@ function QualificationForm({ report, onSaved }: { report: Report; onSaved: (repo
     }
   }
 
+  const remove = async () => {
+    if (!window.confirm(`Supprimer définitivement le signalement ${report.id} ?`)) return
+    setSaving(true)
+    setMessage('')
+    try {
+      await adminApi.deleteReport(report.id)
+      onDeleted()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Suppression impossible.')
+      setSaving(false)
+    }
+  }
+
   return <section className="qualify-panel">
     <h3>Classer ce signalement</h3>
     {report.qualifiedBy && <p className="empty-note">Dernier classement par {report.qualifiedBy}, {report.qualifiedAt}.</p>}
@@ -61,16 +85,18 @@ function QualificationForm({ report, onSaved }: { report: Report; onSaved: (repo
       <select id="qualify-status" className="large-select" value={status} onChange={(e) => setStatus(e.target.value as ReportStatus)}>
         {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
-      <label className="field-label" htmlFor="qualify-type">Qualification</label>
+      <label className="field-label" htmlFor="qualify-type">Comportement observé</label>
       <select id="qualify-type" className="large-select" value={qualification} onChange={(e) => setQualification(e.target.value as QualificationCode | '')}>
         <option value="">— Pas encore qualifié —</option>
-        {(Object.keys(QUALIFICATIONS) as QualificationCode[]).map((code) => <option key={code} value={code}>{QUALIFICATIONS[code]}</option>)}
+        {(Object.keys(QUALIFICATIONS) as QualificationCode[]).map((code) => <option key={code} value={code}>{QUALIFICATIONS[code]}{code === proposed ? ' (proposé)' : ''}</option>)}
       </select>
+      {qualification && <p className="empty-note">{QUALIFICATION_DESCRIPTIONS[qualification]}</p>}
       <label className="field-label" htmlFor="qualify-note">Note (facultative)</label>
       <textarea id="qualify-note" className="qualify-note" rows={3} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder="Ex. : triche confirmée, le joueur a rejoué deux fois au coup 12." />
     </div>
     <div className="control-actions">
       <button className="button primary" onClick={() => void save()} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer le classement'}</button>
+      <button className="button danger" onClick={() => void remove()} disabled={saving}>Supprimer le signalement</button>
       {message && <span className="empty-note">{message}</span>}
     </div>
   </section>
@@ -154,7 +180,9 @@ export function ReportContextModal({ reportId, onClose, onChanged }: { reportId:
           </section>
         </div>
 
-        <QualificationForm report={report} onSaved={(saved) => { setDetail({ ...detail, report: saved }); onChanged?.() }} />
+        <QualificationForm report={report} verdict={detail.verdict}
+          onSaved={(saved) => { setDetail({ ...detail, report: saved }); onChanged?.() }}
+          onDeleted={() => { onChanged?.(); onClose() }} />
       </>}
     </div>
   </div>
