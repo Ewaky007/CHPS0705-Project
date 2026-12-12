@@ -51,8 +51,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(response.status, message)
   }
-  if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  // Certaines routes répondent sans contenu (204, ou 200 vide comme la déconnexion)
+  const text = await response.text()
+  if (!text.trim()) return undefined as T
+  return JSON.parse(text) as T
 }
 
 const post = (path: string, body: unknown) => request<void>(path, { method: 'POST', body: JSON.stringify(body) })
