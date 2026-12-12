@@ -94,7 +94,43 @@ public class AnalyseService {
                     signalement.getDescription()));
         }
 
-        return AnalyseComportementale.analyser(sessionsVues, bugsVus, activationsVues, signaux, signalementsVus);
+        AdminDto.Analysis automatique = AnalyseComportementale.analyser(sessionsVues, bugsVus, activationsVues,
+                signaux, signalementsVus);
+
+        // Le classement d'un administrateur prime sur le calcul automatique
+        List<ClassementManuel.Exposition> expositions = new ArrayList<>();
+        for (ActivationBug activation : activations.findAll()) {
+            expositions.add(new ClassementManuel.Exposition(activation.getSessionId(), activation.getBugId(),
+                    activation.getActiveLe()));
+        }
+        Map<String, String> adversaireParSession = adversairesParSession(sessions.findAll());
+        List<ClassementManuel.Classement> classements = new ArrayList<>();
+        for (Signalement signalement : signalements.findAll()) {
+            if (signalement.getQualification() != null) {
+                classements.add(new ClassementManuel.Classement(signalement.getSessionId(), signalement.getBugId(),
+                        signalement.getSignaleLe(), adversaireParSession.get(signalement.getSessionId()),
+                        signalement.getQualification(), signalement.getQualifieLe()));
+            }
+        }
+        return ClassementManuel.appliquer(automatique, ClassementManuel.remplacements(classements, expositions));
+    }
+
+    /** Pour chaque session d'une partie à deux, la session de l'adversaire. */
+    public static Map<String, String> adversairesParSession(List<SessionJeu> toutes) {
+        Map<String, List<String>> parPartie = new HashMap<>();
+        for (SessionJeu s : toutes) {
+            if (s.getMatchId() != null) {
+                parPartie.computeIfAbsent(s.getMatchId(), k -> new ArrayList<>()).add(s.getId());
+            }
+        }
+        Map<String, String> resultat = new HashMap<>();
+        for (List<String> ids : parPartie.values()) {
+            if (ids.size() == 2) {
+                resultat.put(ids.get(0), ids.get(1));
+                resultat.put(ids.get(1), ids.get(0));
+            }
+        }
+        return resultat;
     }
 
     private String lireRegle(String donnees) {

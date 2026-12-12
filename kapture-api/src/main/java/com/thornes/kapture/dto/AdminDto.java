@@ -61,8 +61,13 @@ public final class AdminDto {
     }
 
     /** GET /api/v1/admin/signalements/{id} : le signalement et les événements qui l'ont précédé. */
+    /** Exposition de l'analyse comportementale à laquelle s'applique le classement d'un signalement. */
+    public record AnalysisTarget(String sessionId, String player, String scenarioId, String scenario) {
+    }
+
     public record ReportDetail(Report report, List<ReportEvent> events, List<Participant> players,
-                               List<Move> moves, List<GameEvent> gameEvents, Verdict verdict) {
+                               List<Move> moves, List<GameEvent> gameEvents, Verdict verdict,
+                               AnalysisTarget analysisTarget) {
     }
 
     public record Activity(long timestamp, String title, String detail, String tone, String admin) {
@@ -75,9 +80,14 @@ public final class AdminDto {
     public record BehaviourProfile(String code, String title, String description, int count) {
     }
 
+    /**
+     * Un bug activé sur une session. {@code profile} : comportement retenu ; {@code automaticProfile} :
+     * comportement calculé ; {@code manual} : vrai si un administrateur l'a classé (son choix prime).
+     */
     public record BugExposure(String sessionId, String player, String scenarioId, String scenario,
                               boolean advantageous, boolean noticed, int exploitations,
-                              int exploitationsBeforeReport, boolean reported, Long delaySeconds, String profile) {
+                              int exploitationsBeforeReport, boolean reported, Long delaySeconds, String profile,
+                              String automaticProfile, boolean manual) {
     }
 
     public record RealBug(String sessionId, String player, String source, String rule, String description,

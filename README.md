@@ -164,7 +164,11 @@ KAPTURE_DB_USER=kapture KAPTURE_DB_PASSWORD=kapture mvn spring-boot:run
    - l'échiquier et les derniers événements vus par le joueur qui signale ;
    - le formulaire de **classement** : statut, comportement observé (l'un des 6 comportements
      de l'**Analyse comportementale**, avec une proposition déduite du verdict) et note.
-     Le classement apparaît dans le **Journal**. Un signalement peut aussi être **supprimé**
+     Le classement apparaît dans le **Journal** et **prime sur le calcul automatique** de
+     l'**Analyse comportementale** : il remplace le comportement de l'exposition concernée
+     (le bug rattaché au signalement, ou, si un joueur dénonce son adversaire, le bug activé
+     chez cet adversaire). La fenêtre indique quel joueur et quel bug seront reclassés.
+     Un signalement peut aussi être **supprimé**
      (bouton sur la carte ou dans la fenêtre).
 6. En fin de partie (mat ou départ de l'adversaire), le jeu propose de signaler une anomalie
    puis revient à l'accueil, toujours connecté : **REJOUER** relance la recherche d'un adversaire.

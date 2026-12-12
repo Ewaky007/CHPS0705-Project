@@ -241,8 +241,29 @@ public class AdminService {
         for (RapportPartie.Exploitation e : partie.exploitations()) {
             exploits.add(new AdminDto.Exploit(e.joueur(), e.fois(), new ArrayList<>(e.bugs())));
         }
+        // Exposition de l'analyse comportementale que le classement de ce signalement remplacera
+        List<ClassementManuel.Exposition> expositions = new ArrayList<>();
+        for (ActivationBug activation : activations.findAll()) {
+            expositions.add(new ClassementManuel.Exposition(activation.getSessionId(), activation.getBugId(),
+                    activation.getActiveLe()));
+        }
+        SessionJeu adversaire = sessionsPartie.size() > 1 ? sessionsPartie.get(1) : null;
+        ClassementManuel.Cible cible = ClassementManuel.cible(signalement.getSessionId(), signalement.getBugId(),
+                signalement.getSignaleLe(), adversaire == null ? null : adversaire.getId(), expositions);
+        AdminDto.AnalysisTarget cibleAnalyse = null;
+        if (cible != null) {
+            String joueurCible = cible.sessionId();
+            for (SessionJeu s : toutesSessions) {
+                if (s.getId().equals(cible.sessionId())) {
+                    joueurCible = pseudoParJoueur.getOrDefault(s.getJoueurId(), s.getJoueurId());
+                }
+            }
+            cibleAnalyse = new AdminDto.AnalysisTarget(cible.sessionId(), joueurCible, cible.bugId(),
+                    nomsParBug().getOrDefault(cible.bugId(), cible.bugId()));
+        }
         return new AdminDto.ReportDetail(resume, lireHistorique(signalement.getEvenementsAvant()), joueursPartie,
-                coups, evenementsPartie, new AdminDto.Verdict(partie.verdict(), partie.explication(), exploits));
+                coups, evenementsPartie, new AdminDto.Verdict(partie.verdict(), partie.explication(), exploits),
+                cibleAnalyse);
     }
 
     /** L'autre session de la même partie à deux joueurs (null en partie solo). */

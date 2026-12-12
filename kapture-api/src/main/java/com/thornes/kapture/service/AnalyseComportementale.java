@@ -192,7 +192,9 @@ public final class AnalyseComportementale {
                     avantSignalement,
                     signale,
                     delai,
-                    profil(remarque, exploitations.size(), signale)));
+                    profil(remarque, exploitations.size(), signale),
+                    profil(remarque, exploitations.size(), signale),
+                    false));
         }
         return resultat;
     }

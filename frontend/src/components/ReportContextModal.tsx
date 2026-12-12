@@ -32,18 +32,21 @@ const VERDICT_TONES: Record<string, string> = {
 const STATUSES: ReportStatus[] = ['À qualifier', 'En analyse', 'Qualifié']
 
 /**
- * Comportement proposé d'après le verdict : le joueur signale, donc il est conscient du bug ;
- * il reste à savoir s'il l'a utilisé lui-même.
+ * Comportement proposé d'après le verdict et le joueur dont l'exposition sera classée :
+ * - celui qui signale : il est conscient du bug ; reste à savoir s'il l'a utilisé ;
+ * - l'adversaire dénoncé : il a utilisé le bug sans le signaler.
  */
-function suggestion(verdict: ReportVerdict | null): QualificationCode | '' {
+function suggestion(verdict: ReportVerdict | null, targetIsReporter: boolean): QualificationCode | '' {
   if (!verdict) return ''
+  if (!targetIsReporter) return verdict.code === 'DENONCIATION' || verdict.code === 'EXPLOITATION_MUTUELLE' ? 'EXPLOITATION_VOLONTAIRE' : ''
   if (verdict.code === 'AUTO_DENONCIATION' || verdict.code === 'EXPLOITATION_MUTUELLE') return 'EXPLOITATION_SIGNALEE'
   return 'DECLARATION_IMMEDIATE'
 }
 
 /** Formulaire de classement d'un signalement par l'administrateur. */
-function QualificationForm({ report, verdict, onSaved, onDeleted }: { report: Report; verdict: ReportVerdict | null; onSaved: (report: Report) => void; onDeleted: () => void }) {
-  const proposed = suggestion(verdict)
+function QualificationForm({ report, verdict, target, onSaved, onDeleted }: { report: Report; verdict: ReportVerdict | null; target: ReportDetail['analysisTarget']; onSaved: (report: Report) => void; onDeleted: () => void }) {
+  const targetIsReporter = !target || target.sessionId === report.sessionId
+  const proposed = suggestion(verdict, targetIsReporter)
   const [status, setStatus] = useState<ReportStatus>(report.status === 'À qualifier' ? 'Qualifié' : report.status)
   const [qualification, setQualification] = useState<QualificationCode | ''>(report.qualification ?? proposed)
   const [note, setNote] = useState(report.note)
@@ -79,6 +82,9 @@ function QualificationForm({ report, verdict, onSaved, onDeleted }: { report: Re
 
   return <section className="qualify-panel">
     <h3>Classer ce signalement</h3>
+    <p className={`target-note-box ${target ? '' : 'muted-box'}`}>{target
+      ? <>Ce classement <b>remplace</b>, dans l’Analyse comportementale, le comportement de <b>{target.player}</b> face au bug « <b>{target.scenario}</b> »{targetIsReporter ? '.' : ' (l’adversaire dénoncé).'}</>
+      : <>Aucun bug expérimental n’était activé sur cette partie : ce classement est enregistré mais ne modifie pas l’Analyse comportementale.</>}</p>
     {report.qualifiedBy && <p className="empty-note">Dernier classement par {report.qualifiedBy}, {report.qualifiedAt}.</p>}
     <div className="qualify-grid">
       <label className="field-label" htmlFor="qualify-status">Statut</label>
@@ -180,7 +186,7 @@ export function ReportContextModal({ reportId, onClose, onChanged }: { reportId:
           </section>
         </div>
 
-        <QualificationForm report={report} verdict={detail.verdict}
+        <QualificationForm report={report} verdict={detail.verdict} target={detail.analysisTarget}
           onSaved={(saved) => { setDetail({ ...detail, report: saved }); onChanged?.() }}
           onDeleted={() => { onChanged?.(); onClose() }} />
       </>}

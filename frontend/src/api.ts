@@ -143,6 +143,7 @@ interface ApiReportDetail {
   moves?: { number: number; timestamp: number; player: string; color: string | null; piece: string | null; from: unknown; to: unknown; extra: boolean; afterReport: boolean }[]
   gameEvents?: { timestamp: number; player: string; color: string | null; type: string; data: unknown }[]
   verdict?: ReportVerdict | null
+  analysisTarget?: ReportDetail['analysisTarget']
 }
 
 /** Qualifications d'un signalement : les 6 comportements de l'analyse comportementale. */
@@ -323,7 +324,7 @@ function toReportDetail(d: ApiReportDetail): ReportDetail {
   const gameEvents: ReportGameEvent[] = (d.gameEvents ?? []).map((e) => ({
     time: time(e.timestamp), player: e.player, color: e.color, type: e.type, label: describeEvent(e.type, e.data),
   }))
-  return { report: toReport(d.report), events, board: extractBoard(d.events), players: d.players ?? [], moves, gameEvents, verdict: d.verdict ?? null }
+  return { report: toReport(d.report), events, board: extractBoard(d.events), players: d.players ?? [], moves, gameEvents, verdict: d.verdict ?? null, analysisTarget: d.analysisTarget ?? null }
 }
 
 function toActivity(a: ApiActivity): Activity {

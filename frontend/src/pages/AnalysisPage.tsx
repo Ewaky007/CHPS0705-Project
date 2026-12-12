@@ -40,6 +40,7 @@ export default function AnalysisPage() {
         <h2>Les 6 comportements observés</h2>
         <p className="page-description">
           {exposureCount} exposition{exposureCount > 1 ? 's' : ''} à un bug expérimental sur {sessionCount} session{sessionCount > 1 ? 's' : ''}
+          {exposures.some((e) => e.manual) && <> · dont {exposures.filter((e) => e.manual).length} classée{exposures.filter((e) => e.manual).length > 1 ? 's' : ''} par un administrateur (son choix prime sur le calcul automatique)</>}
         </p>
         <div className="profile-list">
           {profiles.map((profile, index) => (
@@ -78,7 +79,7 @@ export default function AnalysisPage() {
                   <td>{e.noticed ? 'Oui' : '—'}</td>
                   <td><b>{e.exploitations}</b>{e.reported && e.exploitations > 0 && <small>dont {e.exploitationsBeforeReport} avant signalement</small>}</td>
                   <td>{e.reported ? <><b>Oui</b><small>après {formatDelay(e.delaySeconds ?? 0)}</small></> : '—'}</td>
-                  <td><span className={`badge ${e.reported ? 'green' : e.exploitations > 0 ? 'orange' : 'neutral'}`}>{titleOf(e.profile)}</span></td>
+                  <td><span className={`badge ${e.reported ? 'green' : e.exploitations > 0 ? 'orange' : 'neutral'}`}>{titleOf(e.profile)}</span>{e.manual && <small title={`Calcul automatique : ${titleOf(e.automaticProfile)}`}>Classé par l’admin · auto : {titleOf(e.automaticProfile)}</small>}</td>
                 </tr>
               ))}
             </tbody>

@@ -145,6 +145,8 @@ export interface ReportDetail {
   moves: ReportMove[]
   gameEvents: ReportGameEvent[]
   verdict: ReportVerdict | null
+  /** Exposition de l'analyse comportementale que le classement remplacera (null : aucun bug activé) */
+  analysisTarget: { sessionId: string; player: string; scenarioId: string; scenario: string } | null
 }
 
 export interface Activity {
@@ -184,7 +186,12 @@ export interface BugExposure {
   exploitationsBeforeReport: number
   reported: boolean
   delaySeconds: number | null
+  /** Comportement retenu (celui de l'administrateur s'il a classé un signalement) */
   profile: ProfileCode
+  /** Comportement calculé automatiquement */
+  automaticProfile: ProfileCode
+  /** Vrai si un administrateur a classé cette exposition */
+  manual: boolean
 }
 
 export type RealBugClassification = 'VRAI_BUG_CONFIRME' | 'VRAI_BUG_NON_SIGNALE' | 'VRAI_BUG_PROBABLE'
