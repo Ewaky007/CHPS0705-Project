@@ -240,6 +240,12 @@ public class KaptureSDK implements AutoCloseable {
         return donnees;
     }
 
+    /** Termine la session en cours sur un match nul (résultat « NUL », 0 point au classement). */
+    public void endSessionNulle() {
+        trackEvent("PARTIE_NULLE", null);
+        terminer("NUL");
+    }
+
     /** Termine la session en cours sur une victoire ou une défaite du joueur. */
     public void endSession(boolean victoire) {
         trackEvent(victoire ? TypesEvenement.PARTIE_GAGNEE : TypesEvenement.PARTIE_PERDUE, null);

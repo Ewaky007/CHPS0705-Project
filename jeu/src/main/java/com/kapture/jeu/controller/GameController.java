@@ -63,6 +63,9 @@ public class GameController {
     private PieceColor dernierCamp = null;
     private Boolean victoire = null;
 
+    /** Vrai si la partie s'est finie sur un match nul (pat ou nul accepté) : 0 point au classement. */
+    private boolean nul = false;
+
     /** Vrai dès que la partie est finie (mat, temps écoulé, abandon, nul ou départ de l'adversaire). */
     private boolean terminee = false;
     private boolean propositionNulEnvoyee = false;
@@ -296,7 +299,9 @@ public class GameController {
             return;
         }
         kapture.trackEvent("ADVERSAIRE_PARTI", Map.of("adversaire", pseudoAdversaire));
-        terminerPartie("Partie interrompue", pseudoAdversaire + " a quitté la partie.");
+        // L'adversaire a quitté la partie : elle est gagnée (1 point au classement)
+        victoire = true;
+        terminerPartie("Victoire par abandon", pseudoAdversaire + " a quitté la partie : vous gagnez 1 point.");
     }
 
     private void verifierFinDePartie() {
@@ -306,7 +311,12 @@ public class GameController {
 
             victoire = (campGagnant == maCouleur);
             kapture.trackEvent("ECHEC_ET_MAT", Map.of("vainqueur", vainqueur));
-            terminerPartie("Échec et Mat !", "Victoire des " + vainqueur + " !");
+            terminerPartie("Échec et Mat !", "Victoire des " + vainqueur + " !"
+                    + (victoire ? " Vous gagnez 1 point." : ""));
+        } else if (plateau.estPat(plateau.getJoueurActif())) {
+            nul = true;
+            kapture.trackEvent("PAT", Map.of("joueurBloque", plateau.getJoueurActif().name()));
+            terminerPartie("Match nul", "Pat : le camp au trait n'a plus aucun coup possible. Aucun point.");
         }
     }
 
@@ -483,7 +493,7 @@ public class GameController {
         }
         victoire = true;
         kapture.trackEvent("ABANDON_ADVERSE", Map.of("adversaire", pseudoAdversaire));
-        terminerPartie("Victoire par abandon !", pseudoAdversaire + " a abandonné la partie.");
+        terminerPartie("Victoire par abandon !", pseudoAdversaire + " a abandonné la partie : vous gagnez 1 point.");
     }
 
     @FXML
@@ -523,8 +533,9 @@ public class GameController {
             if (reseau != null) {
                 reseau.envoyerMessage("DRAW_ACCEPT");
             }
+            nul = true;
             kapture.trackEvent("MATCH_NUL", Map.of("adversaire", pseudoAdversaire));
-            terminerPartie("Match nul !", "La partie se termine par un match nul.");
+            terminerPartie("Match nul !", "La partie se termine par un match nul. Aucun point.");
         } else {
             if (reseau != null) {
                 reseau.envoyerMessage("DRAW_DECLINE");
@@ -536,8 +547,9 @@ public class GameController {
         if (terminee) {
             return;
         }
+        nul = true;
         kapture.trackEvent("MATCH_NUL", Map.of("adversaire", pseudoAdversaire));
-        terminerPartie("Match nul !", pseudoAdversaire + " a accepté le match nul.");
+        terminerPartie("Match nul !", pseudoAdversaire + " a accepté le match nul. Aucun point.");
     }
 
     public void recevoirNulRefuse() {
@@ -596,10 +608,13 @@ public class GameController {
         if (kapture != null) {
             KaptureSDK sdk = kapture;
             Boolean resultat = victoire;
+            boolean partieNulle = nul;
             kapture = null;
             // Envoi des derniers événements et clôture hors du fil graphique (jusqu'à quelques secondes)
             Thread cloture = new Thread(() -> {
-                if (resultat != null) {
+                if (partieNulle) {
+                    sdk.endSessionNulle();
+                } else if (resultat != null) {
                     sdk.endSession(resultat);
                 }
                 sdk.close();

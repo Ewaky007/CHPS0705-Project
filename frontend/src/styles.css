@@ -23,3 +23,5 @@
 
 /* Espace joueur : onglets Jouer / Classement */
 .player-tabs{display:flex;gap:26px;border-bottom:1px solid #e7ebf3;margin:22px 0 0}.player-tabs button{border:0;background:none;padding:0 0 12px;font:600 13px 'Plus Jakarta Sans';color:#7d889b;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}.player-tabs button.selected{color:#4b65e8;border-bottom-color:#4b65e8}.player-tab-panel{padding:24px 0 8px}.play-launch{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.play-button{height:48px;padding:0 28px;font-size:14px}.play-button:disabled{opacity:.6;cursor:wait}.play-success{font-size:11px;line-height:1.5;padding:10px 12px;border-radius:6px;color:#2f7a4f;background:#eef9f2;margin-top:16px}.player-instructions summary{cursor:pointer;font:700 13px 'Plus Jakarta Sans';color:#24314d}.player-instructions p{font-size:12px;color:#52617a;margin:12px 0 0}.ranking-table{width:100%}.ranking-empty{text-align:center;color:#98a2b2;font-size:12px;padding:28px 0!important}
+
+.ranking-rule{font-size:11px;color:#7d889b;margin:0 0 12px}.ranking-me td{background:#f1eefc}.ranking-table td,.ranking-table th{text-align:left}

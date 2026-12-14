@@ -44,7 +44,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/player/register", "/api/v1/auth/jeton-jeu",
                                 "/api/v1/sante", "/h2-console/**").permitAll()
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/joueur/**").authenticated()
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/joueur/**", "/api/v1/classement").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().permitAll());
         return http.build();

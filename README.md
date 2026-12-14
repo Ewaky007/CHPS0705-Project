@@ -104,8 +104,11 @@ retaper : le jeu reçoit un jeton à usage unique valable 2 minutes. Conditions 
 - l'API a été lancée depuis `kapture-api` (sinon, indiquer le dossier du jeu avec
   `KAPTURE_DOSSIER_JEU`). `KAPTURE_LANCEUR_ACTIF=false` désactive le bouton.
 
-La sortie du jeu ainsi lancé est écrite dans `jeu/target/lancement-jeu.log`. L'onglet
-**Classement** de l'espace joueur est prévu mais encore vide.
+La sortie du jeu ainsi lancé est écrite dans `jeu/target/lancement-jeu.log`.
+
+L'onglet **Classement** de l'espace joueur compte les parties à deux terminées : **1 point**
+par victoire (échec et mat, ou adversaire qui quitte la partie), **0 point** pour un match nul
+(pat) ou une défaite. Les ex aequo partagent le même rang. Route : `GET /api/v1/classement`.
 
 Pour viser une API sur un autre ordinateur :
 

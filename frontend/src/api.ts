@@ -66,8 +66,24 @@ export interface AuthenticatedUser {
   playerId: string | null
 }
 
+/** Une ligne du classement des joueurs. */
+export interface RankingRow {
+  rank: number
+  playerId: string
+  player: string
+  games: number
+  wins: number
+  draws: number
+  losses: number
+  points: number
+}
+
 /** Actions de l'espace joueur. */
 export const playerApi = {
+  /** Classement : 1 point par victoire (mat ou abandon de l'adversaire), 0 pour un nul ou une défaite. */
+  async getRanking(): Promise<RankingRow[]> {
+    return request<RankingRow[]>('/classement')
+  },
   /** Demande à l'API de lancer le jeu sur cet ordinateur, déjà connecté au compte du joueur. */
   async launchGame(): Promise<string> {
     const reponse = await request<{ message: string }>('/joueur/lancer-jeu', { method: 'POST', body: '{}' })

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { playerApi } from '../api'
+import { playerApi, type RankingRow } from '../api'
+import { useLiveData } from '../hooks'
 import { useAuth } from '../auth/AuthContext'
 
 type Tab = 'jouer' | 'classement'
@@ -43,11 +44,16 @@ function PlayTab({ username }: { username: string }) {
   </div>
 }
 
-/** Onglet « Classement » : pas encore alimenté. */
-function RankingTab() {
+/** Onglet « Classement » : mis à jour toutes les 4 secondes, la ligne du joueur connecté en avant. */
+function RankingTab({ playerId }: { playerId: string | null }) {
+  const [rows] = useLiveData<RankingRow[]>(playerApi.getRanking, [])
   return <div className="player-tab-panel">
-    <div className="table-wrap"><table className="ranking-table"><thead><tr><th>Rang</th><th>Joueur</th><th>Parties</th><th>Victoires</th><th>Score</th></tr></thead><tbody>
-      <tr><td colSpan={5} className="ranking-empty">Le classement sera disponible prochainement.</td></tr>
+    <p className="ranking-rule">1 point par victoire (échec et mat ou abandon de l’adversaire) · 0 point pour un match nul ou une défaite.</p>
+    <div className="table-wrap"><table className="ranking-table"><thead><tr><th>Rang</th><th>Joueur</th><th>Parties</th><th>Victoires</th><th>Nuls</th><th>Défaites</th><th>Points</th></tr></thead><tbody>
+      {rows.length === 0 && <tr><td colSpan={7} className="ranking-empty">Aucune partie terminée pour le moment.</td></tr>}
+      {rows.map((r) => <tr key={r.playerId} className={r.playerId === playerId ? 'ranking-me' : ''}>
+        <td><b>{r.rank}</b></td><td>{r.player}{r.playerId === playerId ? ' (vous)' : ''}</td><td>{r.games}</td><td>{r.wins}</td><td>{r.draws}</td><td>{r.losses}</td><td><b>{r.points}</b></td>
+      </tr>)}
     </tbody></table></div>
   </div>
 }
@@ -82,7 +88,7 @@ export default function PlayerPage() {
             <button role="tab" aria-selected={tab === 'jouer'} className={tab === 'jouer' ? 'selected' : ''} onClick={() => setTab('jouer')}>Jouer</button>
             <button role="tab" aria-selected={tab === 'classement'} className={tab === 'classement' ? 'selected' : ''} onClick={() => setTab('classement')}>Classement</button>
           </div>
-          {tab === 'jouer' ? <PlayTab username={user.username} /> : <RankingTab />}
+          {tab === 'jouer' ? <PlayTab username={user.username} /> : <RankingTab playerId={user.playerId ?? null} />}
         </>
         : <p className="login-notice">Aucun profil joueur n’est lié à ce compte. Il peut se connecter à la plateforme, mais ne peut pas encore lancer une partie.</p>}
       {error && <p className="login-error" role="alert">{error}</p>}

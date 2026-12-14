@@ -177,61 +177,61 @@ public class Board {
     /**
      * Vérifie si le joueur de la couleur donnée est en Échec et Mat.
      */
+    /** Échec et mat : le roi est en échec et aucun coup ne l'en sort. */
     public boolean estEchecEtMat(PieceColor couleur) {
-        if (!estEnEchec(couleur)) {
-            return false;
-        }
+        return estEnEchec(couleur) && !aUnCoupLegal(couleur);
+    }
 
-        // On teste tous les mouvements de toutes les pièces de cette couleur
+    /** Pat (match nul) : le roi n'est pas en échec, mais le camp au trait n'a aucun coup légal. */
+    public boolean estPat(PieceColor couleur) {
+        return !estEnEchec(couleur) && !aUnCoupLegal(couleur);
+    }
+
+    /** Vrai si ce camp a au moins un coup (prise en passant comprise) qui ne laisse pas son roi en échec. */
+    private boolean aUnCoupLegal(PieceColor couleur) {
         for (int ligDep = 0; ligDep < 8; ligDep++) {
             for (int colDep = 0; colDep < 8; colDep++) {
                 Piece piece = grille[ligDep][colDep];
-                
-                if (piece != null && piece.getCouleur() == couleur) {
-                    for (int ligArr = 0; ligArr < 8; ligArr++) {
-                        for (int colArr = 0; colArr < 8; colArr++) {
+                if (piece == null || piece.getCouleur() != couleur) {
+                    continue;
+                }
+                for (int ligArr = 0; ligArr < 8; ligArr++) {
+                    for (int colArr = 0; colArr < 8; colArr++) {
+                        // Une case occupée par une pièce de son propre camp, ou par un roi, n'est pas jouable
+                        Piece occupante = grille[ligArr][colArr];
+                        if (occupante != null
+                                && (occupante.getCouleur() == couleur || occupante.getType() == PieceType.ROI)) {
+                            continue;
+                        }
+                        if (!piece.estDeplacementValide(ligDep, colDep, ligArr, colArr, this)) {
+                            continue;
+                        }
+                        boolean estPriseEnPassant = piece.getType() == PieceType.PION
+                                && colDep != colArr
+                                && occupante == null
+                                && estCaseEnPassant(ligArr, colArr);
+                        Piece pionEnPassant = estPriseEnPassant ? grille[ligDep][colArr] : null;
 
-                            // Une case occupée par une pièce de son propre camp n'est pas une échappatoire
-                            Piece occupante = grille[ligArr][colArr];
-                            if (occupante != null && occupante.getCouleur() == couleur) {
-                                continue;
-                            }
-
-                            if (piece.estDeplacementValide(ligDep, colDep, ligArr, colArr, this)) {
-                                
-                                Piece pieceArrTemp = grille[ligArr][colArr];
-                                boolean estPriseEnPassant = piece.getType() == PieceType.PION
-                                        && colDep != colArr
-                                        && pieceArrTemp == null
-                                        && estCaseEnPassant(ligArr, colArr);
-                                Piece pionEnPassantTemp = estPriseEnPassant ? grille[ligDep][colArr] : null;
-
-                                grille[ligArr][colArr] = piece;
-                                grille[ligDep][colDep] = null;
-                                if (estPriseEnPassant) {
-                                    grille[ligDep][colArr] = null;
-                                }
-                                
-                                boolean toujoursEnEchec = estEnEchec(couleur);
-                                
-                                grille[ligDep][colDep] = piece;
-                                grille[ligArr][colArr] = pieceArrTemp;
-                                if (estPriseEnPassant) {
-                                    grille[ligDep][colArr] = pionEnPassantTemp;
-                                }
-                                
-                                if (!toujoursEnEchec) {
-                                    return false; 
-                                }
-                            }
+                        // On joue le coup pour voir si le roi reste en échec, puis on le défait
+                        grille[ligArr][colArr] = piece;
+                        grille[ligDep][colDep] = null;
+                        if (estPriseEnPassant) {
+                            grille[ligDep][colArr] = null;
+                        }
+                        boolean toujoursEnEchec = estEnEchec(couleur);
+                        grille[ligDep][colDep] = piece;
+                        grille[ligArr][colArr] = occupante;
+                        if (estPriseEnPassant) {
+                            grille[ligDep][colArr] = pionEnPassant;
+                        }
+                        if (!toujoursEnEchec) {
+                            return true;
                         }
                     }
                 }
             }
         }
-        
-        // Si on a testé tous les coups et que le Roi est toujours menacé : c'est Mat.
-        return true;
+        return false;
     }
 
     public int compter(PieceType type, PieceColor couleur) {
