@@ -179,6 +179,8 @@ public class HubController {
             gameController.setRetourAccueil(() -> revenirAccueil(fenetre, compteJoueur));
             fenetreActuelle.setTitle("Kapture - Échecs (" + compte.identifiant() + " - " + couleurAttribuee + ")");
             fenetreActuelle.setScene(new Scene(root));
+            // La partie commence : on ramène la fenêtre devant (le joueur attendait peut-être ailleurs)
+            com.kapture.jeu.Main.ramenerAuPremierPlan(fenetreActuelle);
         } catch (Exception e) {
             e.printStackTrace();
             echecConnexion("Impossible d'ouvrir la partie : " + e.getMessage());
